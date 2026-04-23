@@ -1,0 +1,17 @@
+[Desktop Entry]
+Comment[da_DK]=
+Comment=
+Exec=/home/au540041/dblab/stop-signal-circle-drawing/.venv/bin/python /home/au540041/dblab/stop-signal-circle-drawing/src/stop_signal_circle_drawing/task.py
+GenericName[da_DK]=
+GenericName=
+Icon=system-software-install
+MimeType=
+Name[da_DK]=StopSignal
+Name=StopSignal
+Path=
+StartupNotify=true
+Terminal=false
+TerminalOptions=
+Type=Application
+X-KDE-SubstituteUID=false
+X-KDE-Username=
