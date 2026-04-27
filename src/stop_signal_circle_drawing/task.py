@@ -38,6 +38,7 @@ def run_circledrawing_stopsignal_trial(
     circle: DrawingCircle,
     keyboard: Keyboard,
     direction_marker: visual.TextStim,
+    points: visual.TextStim,
     exp: ExperimentHandler,
     trials: TrialHandler,
     # fixation_time=1,
@@ -65,11 +66,13 @@ def run_circledrawing_stopsignal_trial(
     while not circle.has_samples():
         circle.draw()
         direction_marker.draw()
+        points.draw()
         win.flip()
         check_exit(keyboard)
     for frame in range(int(FPS * go_time)):
         circle.draw()
         direction_marker.draw()
+        points.draw()
         win.flip()
         check_exit(keyboard)
 
@@ -77,6 +80,7 @@ def run_circledrawing_stopsignal_trial(
     for frame in range(int(FPS * wait_time)):
         circle.draw()
         direction_marker.draw()
+        points.draw()
         win.flip()
         check_exit(keyboard)
     circle.reset_drawing()
@@ -112,6 +116,7 @@ def run_circledrawing_stopsignal_trial(
             while not circle.has_samples():
                 circle.draw()
                 direction_marker.draw()
+                points.draw()
                 win.flip()
                 check_exit(keyboard)
             trials.addData("time_drawing_started", clock.getTime())
@@ -119,16 +124,28 @@ def run_circledrawing_stopsignal_trial(
             circle.outer_circle.color = "red"
             # only start stop time duration after we stop drawing
             while circle.in_ongoing_line:
+                if circle.in_ongoing_line:
+                    points.text = str(int(points.text) - 1)
+                    points.color = "red"
                 circle.draw()
                 direction_marker.draw()
+                points.draw()
                 win.flip()
                 check_exit(keyboard)
             trials.addData("time_drawing_stopped", clock.getTime())
 
         # continue for go_time seconds
         for _ in range(int(FPS * go_time)):
+            if current_state == "go" and circle.in_ongoing_line:
+                points.text = str(int(points.text) + 1)
+                points.color = "green"
+            elif current_state == "stop" and circle.in_ongoing_line:
+                points.text = str(int(points.text) - 1)
+                points.color = "red"
+
             circle.draw()
             direction_marker.draw()
+            points.draw()
             win.flip()
             check_exit(keyboard)
 
@@ -136,8 +153,15 @@ def run_circledrawing_stopsignal_trial(
         # continue with the gray "Move time" circle
         circle.outer_circle.color = "gray"
         for _ in range(int(FPS * wait_time)):
+            if current_state == "go" and circle.in_ongoing_line:
+                points.text = str(int(points.text) + 1)
+                points.color = "green"
+            elif current_state == "stop" and circle.in_ongoing_line:
+                points.text = str(int(points.text) - 1)
+                points.color = "red"
             circle.draw()
             direction_marker.draw()
+            points.draw()
             win.flip()
             check_exit(keyboard)
 
@@ -240,6 +264,7 @@ def main():
     direction_marker = visual.TextStim(
         win, text="<<", pos=(0, 13), height=4, color="gray"
     )
+    points = visual.TextStim(win, text="0", pos=(0, 0), height=3, color="grey")
 
     exp = ExperimentHandler(
         dataFileName=root
@@ -272,7 +297,7 @@ def main():
 
     try:
         run_circledrawing_stopsignal_trial(
-            win, clock, circle, keyboard, direction_marker, exp, task_trials
+            win, clock, circle, keyboard, direction_marker, points, exp, task_trials
         )
         run_goodbye(win, keyboard, state)
         ask_save_state(state_path, state)
