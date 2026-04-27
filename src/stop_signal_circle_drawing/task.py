@@ -15,12 +15,15 @@ from psychopy import core, monitors, visual
 from psychopy.data import (
     ExperimentHandler,
     TrialHandler,
+    TrialHandlerExt,
     createFactorialTrialList,
 )
 from psychopy.event import Mouse
 from psychopy.gui.qtgui import Dlg
 from psychopy.hardware.keyboard import Keyboard
 from psychopy_dblab_stim import DrawingCircle
+
+FPS = 60
 
 
 def check_exit(keyboard: Keyboard):
@@ -38,9 +41,9 @@ def run_circledrawing_stopsignal_trial(
     exp: ExperimentHandler,
     trials: TrialHandler,
     # fixation_time=1,
-    go_time: float = 0.2,
+    go_time: float = 0.5,
     move_time: tuple[float, float] = (3, 5),
-    stop_time: tuple[float, float] = (1, 2),
+    # stop_time: tuple[float, float] = (1, 2),
 ):
     # TODO(maybe): check that 2. drawing right way around
     # TODO questions for authors
@@ -48,76 +51,106 @@ def run_circledrawing_stopsignal_trial(
     # - timings
     # - whats the reason for switching directions
 
+    # initial state
+    current_direction = "<<"
+    current_state = "go"
+
+    ##############
+    # initial "go" signal pre-trial
+    circle.outer_circle.color = "green"
+    direction_marker.text = current_direction
+    wait_time = move_time[0] + np.random.exponential(scale=move_time[1] - move_time[0])
+
+    # wait for first input
+    while not circle.has_samples():
+        circle.draw()
+        direction_marker.draw()
+        win.flip()
+        check_exit(keyboard)
+    for frame in range(int(FPS * go_time)):
+        circle.draw()
+        direction_marker.draw()
+        win.flip()
+        check_exit(keyboard)
+
+    circle.outer_circle.color = "gray"
+    for frame in range(int(FPS * wait_time)):
+        circle.draw()
+        direction_marker.draw()
+        win.flip()
+        check_exit(keyboard)
+    circle.reset_drawing()
+
+    #############
+    # each trial is either a "stop" or "go" signal + a variable time gray "continue" period
     for trial in trials:
         # unit: seconds. resolution: 1 frame
         # first param: min time
         # second param: mean exponential extra time after min
-        move_time_actual = move_time[0] + np.random.exponential(
+        wait_time = move_time[0] + np.random.exponential(
             scale=move_time[1] - move_time[0]
         )
 
-        stop_time_actual = stop_time[0] + np.random.exponential(
-            scale=stop_time[1] - stop_time[0]
-        )
+        if trial["trialtype"] == "switch":
+            if current_state == "go":
+                current_state = "stop"
+                # switch direction when we go from "go" to "stop" to prepare for next go
+                current_direction = "<<" if current_direction == ">>" else ">>"
+            else:  # came from "stop"
+                current_state = "go"
+        else:  # trialtype = "stay"
+            pass
 
-        circle.reset_drawing()  # TODO: can we ever have data here??
-        circle.outer_circle.color = "green"
-        trials.addData("move_duration", move_time_actual)
-        trials.addData("stop_duration", stop_time_actual)
-        trials.addData("time_screen_green", clock.getTime())
-        direction_marker.text = trial["direction"]
+        direction_marker.text = current_direction
+        trials.addData("move_duration", wait_time)
+        trials.addData("time_trialstart", clock.getTime())
 
-        # wait for first input
-        while not circle.has_samples():
-            circle.draw()
-            direction_marker.draw()
-            win.flip()
-            check_exit(keyboard)
-        trials.addData("time_drawing_start", clock.getTime())
+        if current_state == "go":
+            circle.outer_circle.color = "green"
+
+            # wait for first input
+            while not circle.has_samples():
+                circle.draw()
+                direction_marker.draw()
+                win.flip()
+                check_exit(keyboard)
+            trials.addData("time_drawing_started", clock.getTime())
+        else:  # stop
+            circle.outer_circle.color = "red"
+            # only start stop time duration after we stop drawing
+            while circle.in_ongoing_line:
+                circle.draw()
+                direction_marker.draw()
+                win.flip()
+                check_exit(keyboard)
+            trials.addData("time_drawing_stopped", clock.getTime())
+
         # continue for go_time seconds
-        for frame in range(int(60 * go_time)):
+        for _ in range(int(FPS * go_time)):
             circle.draw()
             direction_marker.draw()
             win.flip()
             check_exit(keyboard)
 
+        trials.addData("time_gray_start", clock.getTime())
         # continue with the gray "Move time" circle
         circle.outer_circle.color = "gray"
-        for frame in range(int(60 * move_time_actual)):
+        for _ in range(int(FPS * wait_time)):
             circle.draw()
             direction_marker.draw()
             win.flip()
             check_exit(keyboard)
-        # movement_data = circle.reset_drawing()
 
-        # stop time
-        circle.outer_circle.color = "red"
-        trials.addData("time_screen_red", clock.getTime())
-
-        while circle.in_ongoing_line:
-            # only start stop time duration after we stop drawing
-            circle.draw()
-            direction_marker.draw()
-            win.flip()
-            check_exit(keyboard)
-        trials.addData("time_drawing_stop", clock.getTime())
-        for frame in range(int(60 * stop_time_actual)):
-            circle.draw()
-            direction_marker.draw()
-            win.flip()
-            check_exit(keyboard)
-        total_data = circle.reset_drawing()
-        trials.addData("drawing_vertices", total_data)
+        trials.addData("time_gray_stop", clock.getTime())
+        carry_over_ongoing_line = circle.in_ongoing_line
+        movement_data = circle.reset_drawing()
+        circle.in_ongoing_line = carry_over_ongoing_line
+        # if current_state == "go":
+        # reaction time = time_drawing_started - time_trialstart
+        # if current_state == "stop":
+        # reaction_time = time_drawing_stopped - time_trialstart
+        trials.addData("drawing_vertices", movement_data)
         exp.nextEntry()
-
-        # # for segment in green_data:
-        # #     print(f"{segment=}")
-        # for vert, time in total_data:
-        #     assert len(vert) == len(time)
-        #     print(f"{vert=}, {time=}")
-
-
-#    print(green_data)
 
 
 def run_goodbye(win: visual.Window, keyboard: Keyboard, state: dict):
@@ -201,7 +234,7 @@ def main():
         clock,
         # pre-allocate np.ndarrays for the mouse positions across all frames
         max_drawing_segments=100,
-        max_drawing_samples=60 * 10,  # TODO: bigger buffer?
+        max_drawing_samples=FPS * 100,  # TODO: bigger buffer?
         backgroundColor="black",
     )
     direction_marker = visual.TextStim(
@@ -219,10 +252,20 @@ def main():
         name="Stop signal circle drawing",
         extraInfo=state,
     )
-    task_trials = TrialHandler(
-        createFactorialTrialList({"direction": ["<<", ">>"]}),
-        method="sequential",
-        nReps=1,
+    # task_trials = TrialHandler(
+    #     createFactorialTrialList({"direction": ["<<", ">>"]}),
+    #     method="sequential",
+    #     nReps=1,
+    # )
+
+    # simplified specification assuming p(draw|stop) = p(stop|draw) and p(draw|draw) = p(stop|stop)
+    task_trials = TrialHandlerExt(
+        trialList=[
+            {"trialtype": "switch", "weight": 4},
+            {"trialtype": "stay", "weight": 1},
+        ],
+        nReps=2,
+        method="fullRandom",
     )
 
     exp.addLoop(task_trials)
