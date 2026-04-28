@@ -5,6 +5,7 @@ On linux, set the wacom tablet to use the appropriate screen
 xsetwacom --set 'Wacom Intuos S Pen stylus' MapToOutput DP-3-3
 """
 
+import colorsys
 import datetime
 import json
 import pathlib
@@ -23,7 +24,27 @@ from psychopy.gui.qtgui import Dlg
 from psychopy.hardware.keyboard import Keyboard
 from psychopy_dblab_stim import DrawingCircle
 
+from .colors import hex_to_psychopy_rgb, interpolate_color
+
 FPS = 60
+
+"""
+TODO
+
+- "yellow state" when drawing wrong direction
+- points per completed round
+
+"""
+
+COLORS = {
+    "points_green": "green",
+    "points_red": "red",
+    "points_gray": "gray",
+    "points_yellow": "yellow",
+    "circle_green": "#31a354",
+    "circle_red": "#f03b20",
+    "circle_gray": "#9e9e9e",  # or keep lightness of the green with #5c5c5c
+}
 
 
 def check_exit(keyboard: Keyboard):
@@ -42,7 +63,7 @@ def run_circledrawing_stopsignal_trial(
     exp: ExperimentHandler,
     trials: TrialHandler,
     # fixation_time=1,
-    go_time: float = 0.5,
+    go_time: float = 1,
     move_time: tuple[float, float] = (3, 5),
     # stop_time: tuple[float, float] = (1, 2),
 ):
@@ -58,7 +79,7 @@ def run_circledrawing_stopsignal_trial(
 
     ##############
     # initial "go" signal pre-trial
-    circle.outer_circle.color = "green"
+    circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_green"])
     direction_marker.text = current_direction
     wait_time = move_time[0] + np.random.exponential(scale=move_time[1] - move_time[0])
 
@@ -69,15 +90,29 @@ def run_circledrawing_stopsignal_trial(
         points.draw()
         win.flip()
         check_exit(keyboard)
-    for frame in range(int(FPS * go_time)):
+    for frame, interp_color in zip(
+        range(int(FPS * go_time)),
+        interpolate_color(
+            COLORS["circle_green"],
+            COLORS["circle_gray"],
+            int(FPS * go_time),
+        ),
+    ):
+        if circle.in_ongoing_line:
+            points.text = str(int(points.text) + 1)
+            points.color = COLORS["points_green"]
+        circle.outer_circle.color = interp_color
         circle.draw()
         direction_marker.draw()
         points.draw()
         win.flip()
         check_exit(keyboard)
 
-    circle.outer_circle.color = "gray"
-    for frame in range(int(FPS * wait_time)):
+    circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_gray"])
+    for _ in range(int(FPS * wait_time)):
+        if circle.in_ongoing_line:
+            points.text = str(int(points.text) + 1)
+            points.color = COLORS["points_green"]
         circle.draw()
         direction_marker.draw()
         points.draw()
@@ -110,7 +145,9 @@ def run_circledrawing_stopsignal_trial(
         trials.addData("time_trialstart", clock.getTime())
 
         if current_state == "go":
-            circle.outer_circle.color = "green"
+            current_circle_color = COLORS["circle_green"]
+            circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_green"])
+            points.color = COLORS["points_gray"]
 
             # wait for first input
             while not circle.has_samples():
@@ -121,12 +158,14 @@ def run_circledrawing_stopsignal_trial(
                 check_exit(keyboard)
             trials.addData("time_drawing_started", clock.getTime())
         else:  # stop
-            circle.outer_circle.color = "red"
+            current_circle_color = COLORS["circle_red"]
+            circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_red"])
+            points.color = COLORS["points_gray"]
             # only start stop time duration after we stop drawing
             while circle.in_ongoing_line:
                 if circle.in_ongoing_line:
                     points.text = str(int(points.text) - 1)
-                    points.color = "red"
+                    points.color = COLORS["points_red"]
                 circle.draw()
                 direction_marker.draw()
                 points.draw()
@@ -135,14 +174,22 @@ def run_circledrawing_stopsignal_trial(
             trials.addData("time_drawing_stopped", clock.getTime())
 
         # continue for go_time seconds
-        for _ in range(int(FPS * go_time)):
+        for frame, interp_color in zip(
+            range(int(FPS * go_time)),
+            interpolate_color(
+                current_circle_color,
+                COLORS["circle_gray"],
+                int(FPS * go_time),
+            ),
+        ):
             if current_state == "go" and circle.in_ongoing_line:
                 points.text = str(int(points.text) + 1)
-                points.color = "green"
+                points.color = COLORS["points_green"]
             elif current_state == "stop" and circle.in_ongoing_line:
                 points.text = str(int(points.text) - 1)
-                points.color = "red"
+                points.color = COLORS["points_red"]
 
+            circle.outer_circle.color = interp_color
             circle.draw()
             direction_marker.draw()
             points.draw()
@@ -151,14 +198,14 @@ def run_circledrawing_stopsignal_trial(
 
         trials.addData("time_gray_start", clock.getTime())
         # continue with the gray "Move time" circle
-        circle.outer_circle.color = "gray"
+        circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_gray"])
         for _ in range(int(FPS * wait_time)):
             if current_state == "go" and circle.in_ongoing_line:
                 points.text = str(int(points.text) + 1)
-                points.color = "green"
+                points.color = COLORS["points_green"]
             elif current_state == "stop" and circle.in_ongoing_line:
                 points.text = str(int(points.text) - 1)
-                points.color = "red"
+                points.color = COLORS["points_red"]
             circle.draw()
             direction_marker.draw()
             points.draw()
