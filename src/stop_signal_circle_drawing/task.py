@@ -77,14 +77,15 @@ def get_points(state: str, direction: str, rotations: list[np.array]) -> float:
     PENALTY_CONSTANT = -1  # points per rotation
 
     if state == "go":
-        return np.floor(
+        return (
             sum(
                 np.maximum(x, 0) if direction == ">>" else np.maximum(-x, 0)
                 for x in rotations
             )
+            * 10
         )
     elif state == "stop":
-        return sum(abs(segment) * PENALTY_CONSTANT for segment in rotations)
+        return sum(abs(segment) * PENALTY_CONSTANT for segment in rotations) * 10
 
 
 def run_circledrawing_stopsignal_trial(
@@ -134,7 +135,7 @@ def run_circledrawing_stopsignal_trial(
         ),
     ):
         if circle.in_ongoing_line:
-            points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.1f}"
+            points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.0f}"
             points.color = COLORS["points_green"]
         circle.outer_circle.color = interp_color
         circle.draw()
@@ -146,7 +147,7 @@ def run_circledrawing_stopsignal_trial(
     circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_gray"])
     for _ in range(int(FPS * wait_time)):
         if circle.in_ongoing_line:
-            points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.1f}"
+            points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.0f}"
             points.color = COLORS["points_green"]
         circle.draw()
         direction_marker.draw()
@@ -206,7 +207,7 @@ def run_circledrawing_stopsignal_trial(
             # only start stop time duration after we stop drawing
             while circle.in_ongoing_line:
                 if circle.in_ongoing_line:
-                    points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.1f}"
+                    points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.0f}"
                     points.color = COLORS["points_red"]
                 circle.draw()
                 direction_marker.draw()
@@ -225,7 +226,7 @@ def run_circledrawing_stopsignal_trial(
             ),
         ):
             if circle.in_ongoing_line:
-                points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.1f}"
+                points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.0f}"
                 if current_state == "go":
                     points.color = COLORS["points_green"]
                 elif current_state == "stop":
@@ -243,7 +244,7 @@ def run_circledrawing_stopsignal_trial(
         circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_gray"])
         for _ in range(int(FPS * wait_time)):
             if circle.in_ongoing_line:
-                points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.1f}"
+                points.text = f"{pre_round_points + get_points(current_state, current_direction, circle.count_rotations()):.0f}"
                 if current_state == "go":
                     points.color = COLORS["points_green"]
                 elif current_state == "stop":
