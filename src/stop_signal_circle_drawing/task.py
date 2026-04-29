@@ -352,12 +352,8 @@ def run_intro(
             ttl,
             mouse,
             [
-                "Opgaven er at\n- tegne cirkler når der bliver grønt \n- stoppe med at tegne når der bliver rødt",
-                "Du skal skiftvis tegne cirkler med og imod urets retning\n\nPilen << viser retningen",
-                "Når cirklen er grå skal du fortsætte med det du var i gang med",
-                "Hvis cirklen bliver grøn mens du er i gang med at tegne skal du bare fortsætte",
-                "Hvis cirklen bliver rød mens du allerede er stoppet skal du bare blive ved med at vente",
-                "Du får 1 point for hver hele omgang du tegner når der har været grønt\n\nDu mister point når du fortsætter med at tegne når der har været rødt",
+                "Opgaven er at køre så mange omgange du kan. Når der bliver rødt skal du stoppe indtil det bliver grønt igen."
+                "Du skal skiftvis køre med og imod urets retning\n\nPilen viser hvilken retning du skal køre >>",
                 "Tryk når du er klar til at tegne",
             ],
         )
@@ -370,7 +366,7 @@ def run_intro(
             ttl,
             mouse,
             [
-                "Tegn cirkler når der bliver grønt, stop med at tegne når der bliver rødt",
+                "Kør omgange når der bliver grønt, stop med at tegne når der bliver rødt",
                 "Registrer en hændelse på din DBS telefon nu.\n\nTryk når du er klar til at tegne",
             ],
         )
