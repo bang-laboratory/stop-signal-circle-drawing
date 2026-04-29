@@ -45,7 +45,7 @@ COLORS = {
     "points_yellow": "yellow",
     "circle_green": "#31a354",
     "circle_red": "#f03b20",
-    "circle_gray": "#9e9e9e",  # or keep lightness of the green with #5c5c5c
+    "circle_gray": "#9e9e9e",
 }
 
 
@@ -260,14 +260,17 @@ def run_circledrawing_stopsignal_trial(
         exp.nextEntry()
 
 
-def run_goodbye(win: visual.Window, keyboard: Keyboard, state: dict):
+def run_goodbye(win: visual.Window, keyboard: Keyboard, mouse: Mouse, state: dict):
 
     text = visual.TextStim(
         win,
         text="This experiment session is completed.\nPress any key to exit.",
         wrapWidth=80,
     )
-    while not keyboard.getKeys():
+    while any(mouse.getPressed()):
+        text.draw()
+        win.flip()
+    while (not keyboard.getKeys()) and (not any(mouse.getPressed())):
         text.draw()
         win.flip()
 
@@ -502,7 +505,7 @@ def main():
         run_circledrawing_stopsignal_trial(
             win, clock, circle, keyboard, direction_marker, points, exp, task_trials
         )
-        run_goodbye(win, keyboard, state)
+        run_goodbye(win, keyboard, mouse, state)
         ask_save_state(state_path, state)
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
