@@ -10,6 +10,7 @@ import datetime
 import json
 import pathlib
 import sys
+from typing import Generator, Union
 
 import numpy as np
 from psychopy import core, monitors, visual
@@ -27,6 +28,8 @@ from psychopy_dblab_stim import DrawingCircle
 from .colors import hex_to_psychopy_rgb, interpolate_color
 
 FPS = 60
+KEY_LEFT = ["left", "1", "z"]
+KEY_RIGHT = ["right", "2", "x"]
 
 """
 TODO
@@ -51,6 +54,15 @@ def check_exit(keyboard: Keyboard):
     for key in keyboard.getKeys():
         if key == "escape":
             raise KeyboardInterrupt
+
+
+def get_key_presses(keyboard: Keyboard) -> Generator:
+    for key in keyboard.getKeys():
+        # TODO: ttl checking
+        if key == "escape":
+            raise KeyboardInterrupt
+        else:
+            yield key
 
 
 def run_circledrawing_stopsignal_trial(
@@ -278,6 +290,114 @@ def ask_save_state(state_path: pathlib.Path, state: dict):
                 json.dump(state, f)
 
 
+def run_intro(
+    win: visual.Window,
+    keyboard: Keyboard,
+    mouse: Mouse,
+    state: dict,
+    message: visual.TextStim,
+):
+
+    if state["mode"] == "laboratory":
+        show_instructions(
+            win,
+            message,
+            keyboard,
+            mouse,
+            [
+                "Opgaven er at\n- tegne cirkler når der bliver grønt \n- stoppe med at tegne når der bliver rødt",
+                "Du skal skiftvis tegne cirkler med og imod urets retning\n\nPilen << viser retningen",
+                "Når cirklen er grå skal du fortsætte med det du var i gang med",
+                "Hvis cirklen bliver grøn mens du er i gang med at tegne skal du bare fortsætte",
+                "Hvis cirklen bliver rød mens du allerede er stoppet skal du bare blive ved med at vente",
+                "Du får 1 point for hver hele omgang du tegner når der har været grønt\n\nDu mister point når du fortsætter med at tegne når der har været rødt",
+                "Tryk når du er klar til at tegne",
+            ],
+        )
+
+    elif state["mode"] == "home":
+        show_instructions(
+            win,
+            message,
+            keyboard,
+            mouse,
+            [
+                "Tegn cirkler når der bliver grønt, stop med at tegne når der bliver rødt",
+                "Registrer en hændelse på din DBS telefon nu.\n\nTryk når du er klar til at tegne",
+            ],
+        )
+
+
+def show_instructions(
+    win: visual.Window,
+    message: visual.TextStim,
+    keyboard: Keyboard,
+    mouse: Mouse,
+    text: Union[str, list[str]],
+):
+
+    if type(text) is str:
+        text = [text]
+
+    message.color = "white"
+    message.alignText = "left"
+
+    text_idx = 0
+    message.text = text[text_idx]
+    message.draw()
+    win.flip()
+
+    while True:
+        for key in get_key_presses(keyboard):
+            if key in KEY_LEFT:
+                if text_idx > 0:
+                    text_idx -= 1
+                    message.text = text[text_idx]
+                    message.draw()
+                    win.flip()
+                # elif len(text) == 1:
+                #     # for 1 length messages, continue on any button
+                #     # continue from instructions
+                #     return
+            else:  # key in KEY_RIGHT:
+                # any key continues instructions
+                if text_idx < len(text) - 1:
+                    text_idx += 1
+                    message.text = text[text_idx]
+                    message.draw()
+                    win.flip()
+                else:
+                    return
+        if mouse.getPressed()[0]:  # left click -> continue
+            while mouse.getPressed()[0]:  # wait for de-press
+                core.wait(0.01)
+            if text_idx < len(text) - 1:
+                text_idx += 1
+                message.text = text[text_idx]
+                message.draw()
+                win.flip()
+            else:
+                return
+
+        elif mouse.getPressed()[1]:  # middle click -> go back
+            while mouse.getPressed()[1]:  # wait for de-press
+                core.wait(0.01)
+            if text_idx > 0:
+                text_idx -= 1
+                message.text = text[text_idx]
+                message.draw()
+                win.flip()
+
+        elif mouse.getPressed()[2]:  # right click -> go back
+            while mouse.getPressed()[2]:  # wait for de-press
+                core.wait(0.01)
+            if text_idx > 0:
+                text_idx -= 1
+                message.text = text[text_idx]
+                message.draw()
+                win.flip()
+
+
 def main():
     root = pathlib.Path(sys.argv[0]).parent.parent.parent
     state_path = root / "stop_signal_state.json"
@@ -296,6 +416,7 @@ def main():
         checkTiming=False,
         color="black",
     )
+    win.flip()
     mouse = Mouse(win=win, visible=True, newPos=(0, 0))
     keyboard = Keyboard()
     clock = core.Clock()
@@ -307,6 +428,16 @@ def main():
         max_drawing_segments=100,
         max_drawing_samples=FPS * 100,  # TODO: bigger buffer?
         backgroundColor="black",
+    )
+    message = visual.TextStim(
+        win,
+        text="",
+        pos=(0, 0),
+        height=2,
+        color="white",
+        wrapWidth=34,
+        alignText="left",
+        anchorHoriz="center",
     )
     direction_marker = visual.TextStim(
         win, text="<<", pos=(0, 13), height=4, color="gray"
@@ -343,6 +474,7 @@ def main():
     exp.addLoop(task_trials)
 
     try:
+        run_intro(win, keyboard, mouse, state, message)
         run_circledrawing_stopsignal_trial(
             win, clock, circle, keyboard, direction_marker, points, exp, task_trials
         )
