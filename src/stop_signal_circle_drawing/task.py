@@ -30,11 +30,15 @@ from .colors import hex_to_psychopy_rgb, interpolate_color
 FPS = 60
 KEY_LEFT = ["left", "1", "z"]
 KEY_RIGHT = ["right", "2", "x"]
+KEY_TTL = "t"
 
 """
 TODO
 
 - "yellow state" when drawing wrong direction
+- points back to gray when not drawing
+- sounds? car animation?
+- penalty by time instead. scale by reward in previous go trial
 
 """
 
@@ -49,15 +53,20 @@ COLORS = {
 }
 
 
-def check_exit(keyboard: Keyboard):
+def check_exit(keyboard: Keyboard, ttl: ExperimentHandler | None):
     for key in keyboard.getKeys():
+        if key == KEY_TTL and ttl is not None:
+            ttl.addData("stamp", key.rt)
+            ttl.nextEntry()
         if key == "escape":
             raise KeyboardInterrupt
 
 
-def get_key_presses(keyboard: Keyboard) -> Generator:
+def get_key_presses(keyboard: Keyboard, ttl: ExperimentHandler | None) -> Generator:
     for key in keyboard.getKeys():
-        # TODO: ttl checking
+        if key == KEY_TTL and ttl is not None:
+            ttl.addData("stamp", key.rt)
+            ttl.nextEntry()
         if key == "escape":
             raise KeyboardInterrupt
         else:
@@ -86,6 +95,7 @@ def run_circledrawing_stopsignal_trial(
     direction_marker: visual.TextStim,
     points: visual.TextStim,
     exp: ExperimentHandler,
+    ttl: ExperimentHandler | None,
     trials: TrialHandler,
     # fixation_time=1,
     go_time: float = 1,
@@ -114,7 +124,7 @@ def run_circledrawing_stopsignal_trial(
         direction_marker.draw()
         points.draw()
         win.flip()
-        check_exit(keyboard)
+        check_exit(keyboard, ttl)
     for frame, interp_color in zip(
         range(int(FPS * go_time)),
         interpolate_color(
@@ -131,7 +141,7 @@ def run_circledrawing_stopsignal_trial(
         direction_marker.draw()
         points.draw()
         win.flip()
-        check_exit(keyboard)
+        check_exit(keyboard, ttl)
 
     circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_gray"])
     for _ in range(int(FPS * wait_time)):
@@ -142,7 +152,7 @@ def run_circledrawing_stopsignal_trial(
         direction_marker.draw()
         points.draw()
         win.flip()
-        check_exit(keyboard)
+        check_exit(keyboard, ttl)
 
     # print(list(circle.count_rotations()))
     #
@@ -187,7 +197,7 @@ def run_circledrawing_stopsignal_trial(
                 direction_marker.draw()
                 points.draw()
                 win.flip()
-                check_exit(keyboard)
+                check_exit(keyboard, ttl)
             trials.addData("time_drawing_started", clock.getTime())
         else:  # stop
             current_circle_color = COLORS["circle_red"]
@@ -202,7 +212,7 @@ def run_circledrawing_stopsignal_trial(
                 direction_marker.draw()
                 points.draw()
                 win.flip()
-                check_exit(keyboard)
+                check_exit(keyboard, ttl)
             trials.addData("time_drawing_stopped", clock.getTime())
 
         # continue for go_time seconds
@@ -226,7 +236,7 @@ def run_circledrawing_stopsignal_trial(
             direction_marker.draw()
             points.draw()
             win.flip()
-            check_exit(keyboard)
+            check_exit(keyboard, ttl)
 
         trials.addData("time_gray_start", clock.getTime())
         # continue with the gray "Move time" circle
@@ -242,7 +252,7 @@ def run_circledrawing_stopsignal_trial(
             direction_marker.draw()
             points.draw()
             win.flip()
-            check_exit(keyboard)
+            check_exit(keyboard, ttl)
 
         pre_round_points += get_points(
             current_state, current_direction, circle.count_rotations()
@@ -260,17 +270,24 @@ def run_circledrawing_stopsignal_trial(
         exp.nextEntry()
 
 
-def run_goodbye(win: visual.Window, keyboard: Keyboard, mouse: Mouse, state: dict):
+def run_goodbye(
+    win: visual.Window,
+    keyboard: Keyboard,
+    mouse: Mouse,
+    ttl: ExperimentHandler | None,
+    state: dict,
+):
 
     text = visual.TextStim(
         win,
         text="This experiment session is completed.\nPress any key to exit.",
         wrapWidth=80,
     )
+    # TODO: keep recording ttl until it ends
     while any(mouse.getPressed()):
         text.draw()
         win.flip()
-    while (not keyboard.getKeys()) and (not any(mouse.getPressed())):
+    while (not get_key_presses(keyboard, ttl)) and (not any(mouse.getPressed())):
         text.draw()
         win.flip()
 
@@ -321,6 +338,7 @@ def run_intro(
     win: visual.Window,
     keyboard: Keyboard,
     mouse: Mouse,
+    ttl: ExperimentHandler | None,
     state: dict,
     message: visual.TextStim,
 ):
@@ -330,6 +348,7 @@ def run_intro(
             win,
             message,
             keyboard,
+            ttl,
             mouse,
             [
                 "Opgaven er at\n- tegne cirkler når der bliver grønt \n- stoppe med at tegne når der bliver rødt",
@@ -347,6 +366,7 @@ def run_intro(
             win,
             message,
             keyboard,
+            ttl,
             mouse,
             [
                 "Tegn cirkler når der bliver grønt, stop med at tegne når der bliver rødt",
@@ -359,6 +379,7 @@ def show_instructions(
     win: visual.Window,
     message: visual.TextStim,
     keyboard: Keyboard,
+    ttl: ExperimentHandler | None,
     mouse: Mouse,
     text: Union[str, list[str]],
 ):
@@ -375,7 +396,7 @@ def show_instructions(
     win.flip()
 
     while True:
-        for key in get_key_presses(keyboard):
+        for key in get_key_presses(keyboard, ttl):
             if key in KEY_LEFT:
                 if text_idx > 0:
                     text_idx -= 1
@@ -425,6 +446,25 @@ def show_instructions(
                 win.flip()
 
 
+def setup_ttl(
+    state: dict, root: pathlib.Path, timestamp: str
+) -> ExperimentHandler | None:
+    if state["mode"] == "laboratory":
+        return ExperimentHandler(
+            dataFileName=root
+            / "logs"
+            / "stopsignal_circle_{patient}_{datetime}_ttl.csv".format(
+                patient=state["patient"], datetime=timestamp
+            ),
+            savePickle=False,
+            saveWideText=False,
+            name="Stop signal circle drawing",
+            extraInfo=state,
+        )
+    else:
+        return None
+
+
 def main():
     root = pathlib.Path(sys.argv[0]).parent.parent.parent
     state_path = root / "stop_signal_state.json"
@@ -466,6 +506,8 @@ def main():
         alignText="left",
         anchorHoriz="center",
     )
+    start_timestamp = datetime.datetime.now().isoformat()
+    ttl = setup_ttl(state, root, start_timestamp)
     direction_marker = visual.TextStim(
         win, text="<<", pos=(0, 13), height=4, color="gray"
     )
@@ -475,7 +517,7 @@ def main():
         dataFileName=root
         / "logs"
         / "stopsignal_circle_{patient}_{datetime}.csv".format(
-            patient=state["patient"], datetime=datetime.datetime.now().isoformat()
+            patient=state["patient"], datetime=start_timestamp
         ),
         savePickle=False,
         saveWideText=False,
@@ -501,14 +543,24 @@ def main():
     exp.addLoop(task_trials)
 
     try:
-        run_intro(win, keyboard, mouse, state, message)
+        run_intro(win, keyboard, mouse, ttl, state, message)
         run_circledrawing_stopsignal_trial(
-            win, clock, circle, keyboard, direction_marker, points, exp, task_trials
+            win,
+            clock,
+            circle,
+            keyboard,
+            direction_marker,
+            points,
+            exp,
+            ttl,
+            task_trials,
         )
-        run_goodbye(win, keyboard, mouse, state)
+        run_goodbye(win, keyboard, mouse, ttl, state)
         ask_save_state(state_path, state)
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
+        if ttl is not None:
+            ttl.saveAsWideText(ttl.dataFileName, fileCollisionMethod="overwrite")
         win.close()
         exp.close()
 
