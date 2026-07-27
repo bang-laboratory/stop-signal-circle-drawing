@@ -554,6 +554,8 @@ def main():
         )
         run_goodbye(win, keyboard, mouse, ttl, state)
         ask_save_state(state_path, state)
+    except Exception as e:
+        print(e)
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
         if ttl is not None:
