@@ -486,6 +486,7 @@ def main():
     mouse = Mouse(win=win, visible=True, newPos=(0, 0))
     keyboard = Keyboard()
     clock = core.Clock()
+    print("Keyboard/mouse initialized")
     circle = DrawingCircle(
         win,
         mouse,
@@ -505,12 +506,15 @@ def main():
         alignText="left",
         anchorHoriz="center",
     )
+    print("Stimulus initialized")
     start_timestamp = datetime.datetime.now().isoformat()
     ttl = setup_ttl(state, root, start_timestamp)
     direction_marker = visual.TextStim(
         win, text="<<", pos=(0, 13), height=4, color="gray"
     )
     points = visual.TextStim(win, text="0", pos=(0, 0), height=3, color="grey")
+
+    print("ttl initialized")
 
     exp = ExperimentHandler(
         dataFileName=root
