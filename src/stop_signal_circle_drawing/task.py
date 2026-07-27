@@ -496,6 +496,7 @@ def main():
         max_drawing_samples=FPS * 100,  # TODO: bigger buffer?
         backgroundColor="black",
     )
+    print("Circle stim initialized")
     message = visual.TextStim(
         win,
         text="",
@@ -506,7 +507,7 @@ def main():
         alignText="left",
         anchorHoriz="center",
     )
-    print("Stimulus initialized")
+    print("Text stim initialized")
     start_timestamp = datetime.datetime.now().isoformat()
     ttl = setup_ttl(state, root, start_timestamp)
     direction_marker = visual.TextStim(
