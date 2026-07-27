@@ -10,7 +10,7 @@ description = "Psychopy script for stop-signal circle drawing task"
 requires-python = ">=3.12"
 dependencies = [
     "psychopy>=2026.1.3",
-    "psychopy_dblab_stim>=0.1.1",
+    "psychopy_dblab_stim @ git+https://github.com/bang-laboratory/psychopy-dblab-stim",
 ]
 authors = [
     {name = "Malte Lau Petersen", email = "maltelau@mlpetersen.dk"},
@@ -19,6 +19,3 @@ authors = [
 
 [project.scripts]
 task = "stop_signal_circle_drawing.task:main"
-
-[tool.uv.sources]
-psychopy-dblab-stim = { path = "../psychopy_dblab_stim", editable = true }
