@@ -52,8 +52,8 @@ def interpolate_color(start_hex: str, end_hex: str, num_steps: int) -> Generator
         end_hsl[2],
     )  # maintain hue throughout interpolation
 
-    print(f"{start_hsl=}")
-    print(f"{end_hsl=}")
+    # print(f"{start_hsl=}")
+    # print(f"{end_hsl=}")
 
     # for l, s in zip(
     #     np.interp(list(range(num_steps)), [0, num_steps], [start_hsl[1], end_hsl[1]]),
