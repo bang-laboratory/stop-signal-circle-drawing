@@ -57,6 +57,7 @@ COLORS = {
 
 def check_exit(keyboard: Keyboard, ttl: ExperimentHandler | None):
     for key in keyboard.getKeys():
+        print(f"Keypress: {key}")
         if key == KEY_TTL and ttl is not None:
             ttl.addData("stamp", key.rt)
             ttl.nextEntry()
