@@ -484,9 +484,11 @@ def main():
     win.flip()
     print("Window initialized")
     mouse = Mouse(win=win, visible=True, newPos=(0, 0))
+    print("Mouse initialized")
     keyboard = Keyboard()
+    print("Keyboard initialized")
     clock = core.Clock()
-    print("Keyboard/mouse initialized")
+    print("Clock initialized")
     circle = DrawingCircle(
         win,
         mouse,
