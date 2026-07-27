@@ -317,7 +317,7 @@ def get_info(state_path: pathlib.Path) -> dict[str, str]:
         data = dialog.show()
         dialog.validate()
         if data is not None and all(data.values()):
-            print(data)
+            # print(data)
             return dict(data)
         else:
             raise ValueError("Dialog input invalid")
@@ -466,12 +466,13 @@ def main():
     root = pathlib.Path(sys.argv[0]).parent.parent.parent
     state_path = root / "stop_signal_state.json"
     state = get_info(state_path)
+    print(f"Got state {state}")
 
     win = visual.Window(
         # FIXME screen settings
         # size=ExperimentSettings.screen["resolution"],
         # screen=ExperimentSettings.screen["screen"],
-        size=[2560, 1440],
+        size=[1920, 1200],
         #
         fullscr=True,
         waitBlanking=False,
@@ -481,6 +482,7 @@ def main():
         color="black",
     )
     win.flip()
+    print("Window initialized")
     mouse = Mouse(win=win, visible=True, newPos=(0, 0))
     keyboard = Keyboard()
     clock = core.Clock()
@@ -539,6 +541,7 @@ def main():
 
     exp.addLoop(task_trials)
 
+    print("Experiment data initialized")
     try:
         run_intro(win, keyboard, mouse, ttl, state, message)
         run_circledrawing_stopsignal_trial(
