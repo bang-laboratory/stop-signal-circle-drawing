@@ -13,7 +13,7 @@ import sys
 from typing import Generator, Union
 
 import numpy as np
-from psychopy import core, monitors, visual
+from psychopy import core, logging, monitors, visual
 from psychopy.data import (
     ExperimentHandler,
     TrialHandler,
@@ -31,6 +31,8 @@ FPS = 60
 KEY_LEFT = ["left", "1", "z"]
 KEY_RIGHT = ["right", "2", "x"]
 KEY_TTL = "t"
+
+logging.console.setLevel(logging.DEBUG)
 
 """
 TODO
