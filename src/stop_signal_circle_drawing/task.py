@@ -56,8 +56,8 @@ COLORS = {
 
 
 def check_exit(keyboard: Keyboard, ttl: ExperimentHandler | None):
-    print(f"Checking for keypresses: {keyboard}")
-    for key in keyboard.getKeys():
+    # print(f"Checking for keypresses: {keyboard}")
+    for key in keyboard.getKeys(waitRelease=False):
         print(f"Keypress: {key}")
         if key == KEY_TTL and ttl is not None:
             ttl.addData("stamp", key.rt)
@@ -66,9 +66,11 @@ def check_exit(keyboard: Keyboard, ttl: ExperimentHandler | None):
             raise KeyboardInterrupt
 
 
-def get_key_presses(keyboard: Keyboard, ttl: ExperimentHandler | None) -> Generator:
-    print(f"Checking for keypresses: {keyboard}")
-    for key in keyboard.getKeys():
+def get_key_presses(
+    keyboard: Keyboard, ttl: ExperimentHandler | None
+) -> Generator[KeyPress, None, None]:
+    # print(f"Checking for keypresses: {keyboard}")
+    for key in keyboard.getKeys(waitRelease=False):
         print(f"Keypress: {key}")
         if key == KEY_TTL and ttl is not None:
             ttl.addData("stamp", key.rt)
