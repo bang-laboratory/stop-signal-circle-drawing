@@ -23,3 +23,4 @@ authors = [
 
 [project.scripts]
 task = "stop_signal_circle_drawing.task:main"
+cardgame = "stop_signal_circle_drawing.cardgame:main"

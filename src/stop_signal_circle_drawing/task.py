@@ -22,7 +22,7 @@ from psychopy.data import (
 )
 from psychopy.event import Mouse
 from psychopy.gui.qtgui import Dlg
-from psychopy.hardware.keyboard import Keyboard
+from psychopy.hardware.keyboard import Keyboard, KeyPress
 from psychopy_dblab_stim import DrawingCircle
 
 from .colors import hex_to_psychopy_rgb, interpolate_color
@@ -452,14 +452,17 @@ def show_instructions(
 
 
 def setup_ttl(
-    state: dict, root: pathlib.Path, timestamp: str
+    state: dict,
+    root: pathlib.Path,
+    timestamp: str,
+    task: str = "stopsignal_circle",
 ) -> ExperimentHandler | None:
     if state["mode"] == "laboratory":
         return ExperimentHandler(
             dataFileName=root
             / "logs"
-            / "stopsignal_circle_{patient}_{datetime}_ttl.csv".format(
-                patient=state["patient"], datetime=timestamp
+            / "{task}_{patient}_{datetime}_ttl.csv".format(
+                task=task, patient=state["patient"], datetime=timestamp
             ),
             savePickle=False,
             saveWideText=False,
