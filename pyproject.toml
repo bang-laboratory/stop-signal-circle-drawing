@@ -14,6 +14,7 @@ dependencies = [
     "psychopy-app>=2026.2.1",
     "wxpython>=4.2.5",
     "psychopy_dblab_stim @ git+https://github.com/bang-laboratory/psychopy-dblab-stim",
+    "polars>=1.43.2",
 ]
 authors = [
     {name = "Malte Lau Petersen", email = "maltelau@mlpetersen.dk"},
