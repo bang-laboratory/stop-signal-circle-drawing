@@ -326,21 +326,29 @@ def get_info(state_path: pathlib.Path) -> dict[str, str]:
         dialog.validate()
         if data is not None and all(data.values()):
             # print(data)
-            return dict(data)
+            retval = dict(data)
+            retval["completed_blocks"] = []
+            return retval
         else:
             raise ValueError("Dialog input invalid")
 
 
-def ask_save_state(state_path: pathlib.Path, state: dict):
+def ask_save_state(state_path: pathlib.Path, state: dict, task_trials: TrialHandler):
+    assert type(task_trials.extraInfo) is dict
+    state["completed_blocks"].append(task_trials.extraInfo["block"])
+
     if state["mode"] == "laboratory":
         dialog = Dlg(title="Save state and go to at-home mode?", alwaysOnTop=True)
         dialog.addText(f"Patient: {state['patient']} ")
         dialog.addField(key="gohome", label="Go to home mode?", choices=["yes", "no"])
         data = dialog.show()
         if data["gohome"] == "yes":
+            state["mode"] = "home"
             with open(state_path, "w") as f:
-                state["mode"] = "home"
                 json.dump(state, f)
+    elif state["mode"] == "home":
+        with open(state_path, "w") as f:
+            json.dump(state, f)
 
 
 def run_intro(
@@ -466,7 +474,7 @@ def setup_ttl(
             ),
             savePickle=False,
             saveWideText=False,
-            name="Stop signal circle drawing",
+            name=task,
             extraInfo=state,
         )
     else:

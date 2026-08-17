@@ -4,18 +4,14 @@ import datetime
 import pathlib
 import random
 import sys
+import re
 
-import numpy as np
 import polars as pl
-from psychopy import core, logging, monitors, visual
+from psychopy import core, event, logging, visual
 from psychopy.data import (
     ExperimentHandler,
     TrialHandler,
-    TrialHandlerExt,
-    createFactorialTrialList,
 )
-from psychopy.event import Mouse
-from psychopy.gui.qtgui import Dlg
 from psychopy.hardware.keyboard import Keyboard, KeyPress
 from psychopy_dblab_stim import CardStimulus
 
@@ -30,7 +26,37 @@ from .task import (
 )
 
 FPS = 60
-TIMEOUT = 4
+
+
+class PointerPress:
+    name: str
+    tDown: float
+    rt: float | None
+    duration: float | None
+
+    def __init__(
+        self,
+        name: str,
+        tDown: float,
+        rt: float | None = None,
+        duration: float | None = None,
+    ):
+        self.name = name
+        self.tDown = tDown
+        self.rt = rt
+        self.duration = duration
+
+    def __repr__(self):
+        return f"PointerPress({self.name})"
+
+    def __str__(self):
+        return self.name
+
+    def __eq__(self, other):
+        return self.name == other
+
+    def __ne__(self, other):
+        return self.name != other
 
 
 """From Wanjun's paper
@@ -59,70 +85,108 @@ distribution 2/3 of the very high distribution; while the bimodal-low (BiL) is
 """
 
 
-def run_cardgame_trial(
+def reset_mouse_state():
+    # the mouse button state is stored as a global variable in the module
+    # and updated for example in _onGLFWMouseButton
+    event.mouseButtons = [0, 0, 0]
+
+
+def keypress_to_index(press: KeyPress | PointerPress) -> int:
+    if press.name in ["1", "mouse_left", "left"]:
+        return 0
+    elif press.name in ["2", "mouse_right", "right"]:
+        return 1
+    else:
+        raise KeyError(f"Key not defined {press}")
+
+
+def run_cardgame_block(
     win: visual.Window,
-    clock: core.Clock,
-    cards: CardStimulus,
+    clock: core.MonotonicClock,
     keyboard: Keyboard,
-    points: visual.TextStim,
-    exp: ExperimentHandler,
+    mouse: event.Mouse,
     ttl: ExperimentHandler | None,
-    trials: TrialHandler,
+    root: pathlib.Path,
+    state: dict,
+    exp: ExperimentHandler,
 ):
+    cards = CardStimulus(win, 10, (-5, 0), (5, 0))
+    cardframes = CardStimulus(win, 10, (-6.5, 1), (6.5, 1))
+    print("Card stim initialized")
+    points = visual.TextStim(
+        win, text="0", pos=(0, 0), height=3, color="grey", name="Points"
+    )
+    points_accumulator_stim = visual.TextStim(
+        win, text="0", pos=(0, -8), height=3, color="white", name="PointsAccumulated"
+    )
+
+    trials: TrialHandler = get_condition_block(state, exp)
+
     order_selection = [
         None,
         (0, 1),
         (1, 0),
     ]  # map from order (1,2) in the csv file to a map between deck and side
+    points_accumulated = 0
     for trial in trials:
         clear_keyboard_handle_ttl(keyboard, ttl)
+        reset_mouse_state()
         this_order = order_selection[trial["order"]]
         card_backs = ("stimulus/" + trial["opt1"], "stimulus/" + trial["opt2"])
-        correct_key = ["1", "2"][this_order[int(trial["correctopt"]) - 1]]
         values = ("stimulus/" + trial["opt1_out"], "stimulus/" + trial["opt2_out"])
 
         cards.update_images(card_backs[this_order[0]], card_backs[this_order[1]])
-        key = show_cards_wait_input(win, cards, TIMEOUT, keyboard, ttl)
-        if key is not None:
-            trials.addData("key", key.name)
-            trials.addData("rt", key.rt)
-        else:  # timeout
-            trials.addData("key", "")
-            trials.addData("rt", TIMEOUT)
-            exp.nextEntry()
-            show_timeout(win, points, keyboard, ttl)
-            continue
+        trials.addData("time_show_start_trial", clock.getTime())
+        key = show_cards_wait_input(
+            win, cards, points_accumulator_stim, mouse, keyboard, ttl
+        )
+        option_idx_pressed = keypress_to_index(key)
+        # print(
+        #     f"selected {['left', 'right'][option_idx_pressed]} side with button: {key}"
+        # )
 
-        # wait_blank_screen(win, 0.3)
+        trials.addData("key", key.name)
+        trials.addData("time_click_response", key.tDown)
 
-        cards.update_images(values[this_order[0]], values[this_order[1]])
         points.text = trial["diff"]
 
-        # TODO: handle timeout
-        if key == correct_key:
+        if trial["correctopt"] == 3:  # 3 means tied
+            points.color = "white"
+            trials.addData("response_feedback", "tied")
+        elif option_idx_pressed == this_order[int(trial["correctopt"] - 1)]:
             points.color = "green"
+            points_accumulated += trial["diff"]
+            trials.addData("response_feedback", "win")
         else:
             points.color = "red"
+            points_accumulated -= trial["diff"]
+            trials.addData("response_feedback", "loss")
 
-        # TODO: show card back or other frame with selected card
-        show_cards_wait(win, cards, points, 1, 1)
+        show_cards_wait(
+            win,
+            trials,
+            clock,
+            keyboard,
+            ttl,
+            mouse,
+            cards,
+            cardframes,
+            points,
+            str(points_accumulated),
+            points_accumulator_stim,
+            card_backs,
+            values,
+            this_order,
+            option_idx_pressed,
+            0.5 + random.expovariate(1 / 0.5),
+            0.5 + random.expovariate(1 / 0.5),
+            0.5 + random.expovariate(1 / 0.5),
+        )
 
-        # TODO: clock timings for timeline construction of lab data
         exp.nextEntry()
 
-
-def show_timeout(
-    win: visual.Window,
-    points: visual.TextStim,
-    keyboard: Keyboard,
-    ttl: ExperimentHandler | None,
-):
-    points.text = "Too slow\n\nPress to continue"
-    points.color = "white"
-    # TODO: touchpad tap?
-    while len(list(get_key_presses(keyboard, ttl))) == 0:
-        points.draw()
-        win.flip()
+    run_goodbye(win, keyboard, mouse, ttl, state)
+    ask_save_state(root / "cardgame_state.json", state, trials)
 
 
 def clear_keyboard_handle_ttl(keyboard: Keyboard, ttl: ExperimentHandler | None):
@@ -136,40 +200,108 @@ def clear_keyboard_handle_ttl(keyboard: Keyboard, ttl: ExperimentHandler | None)
 
 def show_cards_wait(
     win: visual.Window,
+    trials: TrialHandler,
+    clock: core.MonotonicClock,
+    keyboard: Keyboard,
+    ttl: ExperimentHandler | None,
+    mouse: event.Mouse,
     cards: CardStimulus,
+    cardframes: CardStimulus,
     points: visual.TextStim,
+    points_accumulated: str,
+    points_accumulator_stim: visual.TextStim,
+    card_backs: tuple,
+    values: tuple,
+    this_order: tuple,
+    option_idx_pressed: int,
     time1: float,
     time2: float,
+    time3: float,
 ):
-    # FIXME: if this is really long, it should handle ttl and escape key
-    assert time1 < 2 and time2 < 2
-    for frame in range(int(FPS * time1)):
+    # highlight selected side
+    if option_idx_pressed == 0:
+        cardframe = cardframes.left_stim
+        selected_card = cards.left_stim
+        non_selected_card = cards.right_stim
+    else:
+        cardframe = cardframes.right_stim
+        selected_card = cards.right_stim
+        non_selected_card = cards.left_stim
+    cardframe.setImage(card_backs[this_order[option_idx_pressed]])
+
+    # cards.update_images(values[this_order[0]], values[this_order[1]])
+
+    for _ in range(int(FPS * time1)):
+        cardframe.draw()
         cards.draw()
+        points_accumulator_stim.draw()
+        _ = get_key_presses(keyboard, ttl)
         win.flip()
-    for frame in range(int(FPS * time2)):
+
+    selected_card.setImage(values[this_order[option_idx_pressed]])
+
+    trials.addData("time_show_selected", clock.getTime())
+    for _ in range(int(FPS * time2)):
+        cardframe.draw()
+        cards.draw()
+        points_accumulator_stim.draw()
+        _ = get_key_presses(keyboard, ttl)
+        win.flip()
+
+    points_accumulator_stim.text = points_accumulated
+    non_selected_card.setImage(values[this_order[1 - option_idx_pressed]])
+    trials.addData("time_show_feedback", clock.getTime())
+
+    while True:
+        cardframe.draw()
         cards.draw()
         points.draw()
+        points_accumulator_stim.draw()
         win.flip()
 
+        if len(list(get_key_presses(keyboard, ttl))) > 0:
+            break
+        if get_mouse_press(mouse, cards) is not None:
+            break
 
-def wait_blank_screen(win: visual.Window, time: float):
-    # FIXME: if this is really long, it should handle ttl and escape key
-    assert time < 2
-    for frame in range(int(FPS * time)):
+    trials.addData("time_click_next_trial", clock.getTime())
+    wait_blank_screen(win, keyboard, ttl, mouse, cards, time3)
+
+    trials.addData("jitter_time_1", time1)
+    trials.addData("jitter_time_2", time2)
+    trials.addData("jitter_time_3", time3)
+
+
+def wait_blank_screen(
+    win: visual.Window,
+    keyboard: Keyboard,
+    ttl: ExperimentHandler | None,
+    mouse: event.Mouse,
+    cards: CardStimulus,
+    time: float,
+):
+    for _ in range(int(FPS * time)):
+        if len(list(get_key_presses(keyboard, ttl))) > 0:
+            break
+        if get_mouse_press(mouse, cards) is not None:
+            break
         win.flip()
 
 
 def show_cards_wait_input(
     win: visual.Window,
     cards: CardStimulus,
-    timeout: int,
+    points_accumulator_stim: visual.TextStim,
+    mouse: event.Mouse,
     keyboard: Keyboard,
     ttl: ExperimentHandler | None,
-) -> KeyPress | None:
-    # TODO: don't hardcode 1 and 2
-    # TODO: mouse/touchpad input
-    for frame in range(FPS * timeout):
+) -> KeyPress | PointerPress:
+    # TODO: don't hardcode keys 1 and 2
+    # TODO: investigate mouse "reaction time" clock vs reset time etc
+    # for frame in range(FPS * timeout):
+    while True:
         cards.draw()
+        points_accumulator_stim.draw()
         win.flip()
         for key in get_key_presses(keyboard, ttl):
             if key == "1":
@@ -178,10 +310,24 @@ def show_cards_wait_input(
                 return key
             else:
                 print(f"Unknown key: {key}")
-    return None
+        if (pointerpress := get_mouse_press(mouse, cards)) is not None and (
+            pointerpress.name in ("mouse_left", "mouse_right")
+        ):
+            return pointerpress
 
 
-def parse_condition_csv(f: pathlib.Path) -> dict:
+def get_mouse_press(mouse: event.Mouse, cards: CardStimulus) -> PointerPress | None:
+    for button_pressed, time in zip(*mouse.getPressed(getTime=True)):
+        if button_pressed:
+            if cards.left_stim.contains(mouse):
+                return PointerPress("mouse_left", tDown=time)
+            elif cards.right_stim.contains(mouse):
+                return PointerPress("mouse_right", tDown=time)
+            else:
+                return PointerPress("mouse", tDown=time)
+
+
+def parse_condition_csv(f: pathlib.Path) -> list[dict]:
     data = pl.read_csv(f)
     return data.to_dicts()
 
@@ -197,18 +343,36 @@ def get_card_backs(f: pathlib.Path, blockid: str) -> list[dict[str, str]]:
 
 def get_condition_block(
     state: dict,
-    block_source: str = "blocklist_2023master",  # TODO get 20-trial versions?
+    exp: ExperimentHandler,
+    block_source: str = "blocklist_2023master",  # TODO get more blocks?
     mapping_source: str = "blocks_online.csv",
 ) -> TrialHandler:
     folder = pathlib.Path() / "stimulus" / "conditions" / block_source
-    block = "block1"  # TODO block selection?
-    trial_list = parse_condition_csv(
-        folder / f"{block}.csv",
-    )
-    card_back_mapping = get_card_backs(folder / mapping_source, block)
+    available_blocks = [
+        path
+        for path in folder.iterdir()
+        if re.search("^block[0-9]+.csv$", path.name) is not None
+        and path.name not in state["completed_blocks"]
+    ]
+    block = random.sample(available_blocks, 1)[0]
+    trial_list = parse_condition_csv(block)
+    card_back_mapping = get_card_backs(folder / mapping_source, block.name)
     assert len(card_back_mapping) == 1
     trial_list = [{**x, **card_back_mapping[0]} for x in trial_list]
-    return TrialHandler(trial_list, nReps=1, extraInfo={"block": block, **state})
+
+    trials = TrialHandler(
+        trial_list,
+        nReps=1,
+        method="sequential",  # card sequences are pregenerated and RF - both human and in silico models - are highly path-dependent
+    )
+    exp.addLoop(trials)
+    exp.extraInfo = {
+        **exp.extraInfo,
+        "block": block.name,
+        "block_source": block_source,
+        "mapping_source": mapping_source,
+    }
+    return trials
 
 
 def main():
@@ -232,41 +396,15 @@ def main():
     )
     win.flip()
     print("Window initialized")
-    mouse = Mouse(win=win, visible=True, newPos=(0, 0))
-    print("Mouse initialized")
+    mouse = event.Mouse(win=win, visible=True, newPos=(0, 0))
+    print("event.Mouse initialized")
     keyboard = Keyboard()
     print("Keyboard initialized")
-    clock = core.Clock()
+    clock = logging.defaultClock
     print("Clock initialized")
-    cards = CardStimulus(win, 10, 10)
-    # circle = DrawingCircle(
-    #     win,
-    #     mouse,
-    #     clock,
-    #     # pre-allocate np.ndarrays for the mouse positions across all frames
-    #     max_drawing_segments=100,
-    #     max_drawing_samples=FPS * 100,  # TODO: bigger buffer?
-    #     backgroundColor="black",
-    # )
-    print("Card stim initialized")
-    message = visual.TextStim(
-        win,
-        text="",
-        pos=(0, 0),
-        height=2,
-        color="white",
-        wrapWidth=34,
-        alignText="left",
-        anchorHoriz="center",
-    )
-    print("Text stim initialized")
+
     start_timestamp = datetime.datetime.now().isoformat()
     ttl = setup_ttl(state, root, start_timestamp, task="cardgame")
-
-    points = visual.TextStim(
-        win, text="0", pos=(0, 0), height=3, color="grey", name="Points"
-    )
-
     print("ttl initialized")
 
     exp = ExperimentHandler(
@@ -277,74 +415,22 @@ def main():
         ),
         savePickle=False,
         saveWideText=False,
-        name="Cardgame",
+        name="cardgame",
         extraInfo=state,
     )
-
-    task_trials: TrialHandler = get_condition_block(state)
-    exp.addLoop(task_trials)
-
-    # block_list = createFactorialTrialList(
-    #     {"mean_1": [6, 8], "variance_1": [1, 2], "mean_2": [6, 8], "variance_2": [1, 2]}
-    # )
-    # block_list = list(
-    #     filter(
-    #         lambda block: (
-    #             block["mean_1"] <= block["mean_2"]
-    #             and not (
-    #                 block["mean_1"] == block["mean_2"]
-    #                 and block["variance_1"] == block["variance_2"]
-    #             )
-    #         ),
-    #         block_list,
-    #     )
-    # )
-    # block_list: list[dict[str, str | int]] = [
-    #     {"mean_1": 6, "mean_2": 6, "variance_1": 1, "variance_2": 2},
-    #     # {"mean_1": 6, "mean_2": 6, "variance_1": 2, "variance_2": 1},
-    #     {"mean_1": 6, "mean_2": 8, "variance_1": 1, "variance_2": 1},
-    #     {"mean_1": 6, "mean_2": 8, "variance_1": 1, "variance_2": 2},
-    #     {"mean_1": 6, "mean_2": 8, "variance_1": 2, "variance_2": 1},
-    #     {"mean_1": 6, "mean_2": 8, "variance_1": 2, "variance_2": 2},
-    #     {"mean_1": 8, "mean_2": 8, "variance_1": 1, "variance_2": 2},
-    #     # {"mean_1": 8, "mean_2": 8, "variance_1": 2, "variance_2": 1},
-    # ]
-
-    # card_backs = ["cover" + str(i) for i in range(1, 33)]
-    # card_colors = ["S", "H", "C", "D"]
-
-    # # sample covers without replacement
-    # random.shuffle(card_backs)
-
-    # for i, block in enumerate(block_list):
-    #     block_list[i]["left_cover"] = card_backs.pop()
-    #     block_list[i]["right_cover"] = card_backs.pop()
-
-    # blocks = TrialHandler(block_list, 1)
-
     print("Experiment data initialized")
+
     try:
         # run_intro(win, keyboard, mouse, ttl, state, message)
-        run_cardgame_trial(
-            win,
-            clock,
-            cards,
-            keyboard,
-            points,
-            exp,
-            ttl,
-            task_trials,
-        )
-        run_goodbye(win, keyboard, mouse, ttl, state)
-        ask_save_state(state_path, state)
+        run_cardgame_block(win, clock, keyboard, mouse, ttl, root, state, exp)
     except Exception as e:
         print(e)
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
         if ttl is not None:
             ttl.saveAsWideText(ttl.dataFileName, fileCollisionMethod="overwrite")
-        win.close()
         exp.close()
+        win.close()
 
 
 if __name__ == "__main__":
