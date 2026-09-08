@@ -9,4 +9,5 @@ wheels/
 # Virtual environments
 .venv
 /logs/
+/data/
 /stop_signal_state.json
