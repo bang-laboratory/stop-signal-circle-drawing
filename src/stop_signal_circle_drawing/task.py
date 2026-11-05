@@ -8,12 +8,13 @@ xsetwacom --set 'Wacom Intuos S Pen stylus' MapToOutput DP-3-3
 import colorsys
 import datetime
 import json
+import logging
 import pathlib
 import sys
-import logging
 from typing import Generator, Union
 
 import numpy as np
+import psychopy.logging as psychopy_logging
 from psychopy import core, monitors, visual
 from psychopy.data import (
     ExperimentHandler,
@@ -21,7 +22,6 @@ from psychopy.data import (
     TrialHandlerExt,
     createFactorialTrialList,
 )
-import psychopy.logging as psychopy_logging
 from psychopy.event import Mouse
 from psychopy.gui.qtgui import Dlg
 from psychopy.hardware.keyboard import Keyboard, KeyPress
@@ -35,17 +35,15 @@ KEY_RIGHT = ["right", "2", "x"]
 KEY_TTL = "t"
 
 
-
 def configure_logging(name: str):
     psychopy_logging.console.setLevel(psychopy_logging.DEBUG)
     file_logger = psychopy_logging.LogFile(
         f"logs/{name}_{datetime.datetime.now().strftime('%Y_%m_%d_%H_%M_%S')}.log",
-        level = psychopy_logging.DATA,
-        filemode = "w+",
-        encoding = "utf-8",
+        level=psychopy_logging.DATA,
+        filemode="w+",
+        encoding="utf-8",
     )
 
-    
     # logger = logging.getLogger()
     # #logging.console.setLevel(logging.DEBUG)
     # logger.setLevel(loglevel)
@@ -63,22 +61,18 @@ def configure_logging(name: str):
     # file_logger.setFormatter(log_formatter)
     # # logger.addHandler(file_logger)
     # psychopy_logger.addTarget(file_logger)
-    
+
     # stream_logger = logging.StreamHandler(stream=sys.stderr)
     # stream_logger.setLevel(loglevel)
     # stream_logger.setFormatter(log_formatter)
     # #  logger.addHandler(stream_logger)
     # psychopy_logger.addTarget(stream_logger)
 
-    
 
 """
 TODO
 
 - "yellow state" when drawing wrong direction
-- points back to gray when not drawing
-- sounds? car animation?
-- penalty by time instead. scale by reward in previous go trial
 
 """
 
@@ -87,7 +81,7 @@ COLORS = {
     # "points_red": "red",
     # "points_gray": "gray",
     # "points_yellow": "yellow",
-    # Colors from Vejdirektoratet
+    # Colors from Vejdirektoratet:
     "circle_green": "#05ab66",
     "circle_red": "#e1654a",
     "circle_gray": "#c6c6c6",
