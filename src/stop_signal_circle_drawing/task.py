@@ -15,6 +15,7 @@ from typing import Generator, Union
 
 import numpy as np
 import psychopy.logging as psychopy_logging
+import scipy
 from psychopy import core, monitors, visual
 from psychopy.data import (
     ExperimentHandler,
@@ -114,19 +115,19 @@ def get_key_presses(
             yield key
 
 
-def get_points(state: str, direction: str, rotations: list[np.array]) -> float:
-    PENALTY_CONSTANT = -1  # points per rotation
+# def get_points(state: str, direction: str, rotations: list[np.array]) -> float:
+#     PENALTY_CONSTANT = -1  # points per rotation
 
-    if state == "go":
-        return (
-            sum(
-                np.maximum(x, 0) if direction == ">>" else np.maximum(-x, 0)
-                for x in rotations
-            )
-            * 10
-        )
-    elif state == "stop":
-        return sum(abs(segment) * PENALTY_CONSTANT for segment in rotations) * 10
+#     if state == "go":
+#         return (
+#             sum(
+#                 np.maximum(x, 0) if direction == ">>" else np.maximum(-x, 0)
+#                 for x in rotations
+#             )
+#             * 10
+#         )
+#     elif state == "stop":
+#         return sum(abs(segment) * PENALTY_CONSTANT for segment in rotations) * 10
 
 
 def run_circledrawing_stopsignal_trial(
@@ -135,21 +136,19 @@ def run_circledrawing_stopsignal_trial(
     circle: DrawingCircle,
     keyboard: Keyboard,
     sign_this: visual.ImageStim,
-    sign_next: visual.ImageStim,
+    # sign_next: visual.ImageStim,
     exp: ExperimentHandler,
     ttl: ExperimentHandler | None,
     trials: TrialHandler,
     # fixation_time=1,
     go_time: float = 1,
-    move_time: tuple[float, float] = (3, 5),
+    # move_time: tuple[float, float] = (3, 5),
     # stop_time: tuple[float, float] = (1, 2),
 ):
     # TODO questions for authors
     # - can we see script
     # - timings
     # - whats the reason for switching directions
-
-    # TODO: pre-cue should be probabilistic
 
     # initial state
     current_state = "counterclockwise"
@@ -161,12 +160,16 @@ def run_circledrawing_stopsignal_trial(
         current_state, last_moving_state, first_trial["trialtype"]
     )
     sign_this.image = pathlib.Path("stimulus") / "roadsigns" / f"{current_state}.png"
-    sign_next.image = pathlib.Path("stimulus") / "roadsigns" / f"{next_state}.png"
+    # sign_next.image = pathlib.Path("stimulus") / "roadsigns" / f"{next_state}.png"
+
+    interpolation_time = 0.5
 
     ##############
     # initial "go" signal pre-trial
     circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_green"])
-    wait_time = move_time[0] + np.random.exponential(scale=move_time[1] - move_time[0])
+    wait_time = calc_wait_time(
+        {"timetype": "common"}
+    )  # move_time[0] + np.random.exponential(scale=move_time[1] - move_time[0])
 
     # wait for first input
     while not circle.has_samples():
@@ -175,24 +178,22 @@ def run_circledrawing_stopsignal_trial(
         win.flip()
         check_exit(keyboard, ttl)
     for frame, interp_color in zip(
-        range(int(FPS * go_time)),
+        range(int(FPS * interpolation_time)),
         interpolate_color(
             COLORS["circle_green"],
             COLORS["circle_gray"],
-            int(FPS * go_time),
+            int(FPS * interpolation_time),
         ),
     ):
         circle.outer_circle.color = interp_color
         circle.draw()
-        sign_next.draw()
         sign_this.draw()
         win.flip()
         check_exit(keyboard, ttl)
 
     circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_gray"])
-    for _ in range(int(FPS * wait_time)):
+    for _ in range(int(FPS * (wait_time - interpolation_time))):
         circle.draw()
-        sign_next.draw()
         sign_this.draw()
         win.flip()
         check_exit(keyboard, ttl)
@@ -212,18 +213,20 @@ def run_circledrawing_stopsignal_trial(
         # unit: seconds. resolution: 1 frame
         # first param: min time
         # second param: mean exponential extra time after min
-        wait_time = move_time[0] + np.random.exponential(
-            scale=move_time[1] - move_time[0]
-        )
+        wait_time = calc_wait_time(trial)
         next_state = calc_next_state(
             current_state, last_moving_state, trial["trialtype"]
         )
-        pre_cue = calc_precue(current_state, next_state, last_moving_state, trial["precue"])
-        print(f"Trial: {current_state=}, {trial["trialtype"]=}, {next_state=}, {pre_cue=}")
+        # pre_cue = calc_precue(
+        #     current_state, next_state, last_moving_state, trial["precue"]
+        # )
+        print(
+            f"Trial: {current_state=}, {trial['trialtype']=}, {trial['timetype']=}, {next_state=}"
+        )
         sign_this.image = (
             pathlib.Path("stimulus") / "roadsigns" / f"{current_state}.png"
         )
-        sign_next.image = pathlib.Path("stimulus") / "roadsigns" / f"{pre_cue}.png"
+        # sign_next.image = pathlib.Path("stimulus") / "roadsigns" / f"{pre_cue}.png"
 
         # direction_marker.text = current_direction
         trials.addData("move_duration", wait_time)
@@ -232,42 +235,43 @@ def run_circledrawing_stopsignal_trial(
         if current_state in ["clockwise", "counterclockwise"]:
             last_moving_state = current_state
             current_circle_color = COLORS["circle_green"]
-            circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_green"])
+            circle.outer_circle.color = hex_to_psychopy_rgb(current_circle_color)
             # points.color = COLORS["points_gray"]
 
             # wait for first input
-            while not circle.has_samples():
+            while not (
+                circle.has_samples() and circle.drawing_correct_direction(current_state)
+            ):
                 circle.draw()
-                sign_next.draw()
+                # sign_next.draw()
                 sign_this.draw()
                 win.flip()
                 check_exit(keyboard, ttl)
             trials.addData("time_drawing_started", clock.getTime())
         else:  # stop
             current_circle_color = COLORS["circle_red"]
-            circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_red"])
+            circle.outer_circle.color = hex_to_psychopy_rgb(current_circle_color)
             # only start stop time duration after we stop drawing
             while circle.in_ongoing_line:
                 circle.draw()
-                sign_next.draw()
+                # sign_next.draw()
                 sign_this.draw()
                 win.flip()
                 check_exit(keyboard, ttl)
             trials.addData("time_drawing_stopped", clock.getTime())
 
-        # continue for go_time seconds
+        # continue for interpolation_time seconds
         for frame, interp_color in zip(
-            range(int(FPS * go_time)),
+            range(int(FPS * interpolation_time)),
             interpolate_color(
                 current_circle_color,
                 COLORS["circle_gray"],
-                int(FPS * go_time),
+                int(FPS * interpolation_time),
             ),
         ):
-
             circle.outer_circle.color = interp_color
             circle.draw()
-            sign_next.draw()
+            # sign_next.draw()
             sign_this.draw()
             win.flip()
             check_exit(keyboard, ttl)
@@ -275,9 +279,9 @@ def run_circledrawing_stopsignal_trial(
         trials.addData("time_gray_start", clock.getTime())
         # continue with the gray "Move time" circle
         circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_gray"])
-        for _ in range(int(FPS * wait_time)):
+        for _ in range(int(FPS * (wait_time - interpolation_time))):
             circle.draw()
-            sign_next.draw()
+            # sign_next.draw()
             sign_this.draw()
             win.flip()
             check_exit(keyboard, ttl)
@@ -296,7 +300,7 @@ def run_circledrawing_stopsignal_trial(
         # reaction_time = time_drawing_stopped - time_trialstart
         trials.addData("drawing_vertices", movement_data)
         trials.addData("state", current_state)
-        trials.addData("cued_state", pre_cue)
+        # trials.addData("cued_state", pre_cue)
         exp.nextEntry()
         current_state = next_state
 
@@ -536,10 +540,14 @@ def calc_next_state(current_state: str, last_moving_state: str, switch_statement
         case _:
             raise KeyError
 
-def calc_precue(current_state: str, next_state: str, last_moving_state: str, precue_trial_status: str) -> str:
-    """What should we display for the "upcoming"?
 
-    """
+def calc_precue(
+    current_state: str,
+    next_state: str,
+    last_moving_state: str,
+    precue_trial_status: str,
+) -> str:
+    """What should we display for the "upcoming"?"""
     match precue_trial_status:
         case "reliable":
             return next_state
@@ -558,6 +566,8 @@ def calc_precue(current_state: str, next_state: str, last_moving_state: str, pre
                     return "stop"
                 case "counterclockwise":
                     return "stop"
+                case _:
+                    raise KeyError
         case "unreliable_unexpected":
             match current_state:
                 case "stop":
@@ -566,8 +576,33 @@ def calc_precue(current_state: str, next_state: str, last_moving_state: str, pre
                     return "counterclockwise"
                 case "counterclockwise":
                     return "clockwise"
+                case _:
+                    raise KeyError
         case _:
             raise KeyError
+
+
+def calc_wait_time(trial: dict) -> float:
+    match trial["timetype"]:
+        # min-truncate at 0.5
+        case "common":
+            # NOTE: scipy.stats.truncnorm truncates with lb=a, ub=b on the scale of the standard normal!
+            return scipy.stats.truncnorm.rvs(
+                a=-7,  # 7 standard deviations below loc, 4 + (-7*0.5) = 0.5
+                b=999,
+                loc=4,
+                scale=0.5,
+            )
+        case "rare":
+            return scipy.stats.truncnorm.rvs(
+                a=-3,
+                b=999,
+                loc=2,
+                scale=0.5,
+            )
+        case _:
+            raise KeyError
+
 
 def setup_ttl(
     state: dict,
@@ -630,7 +665,7 @@ def main():
         backgroundColor="black",
     )
     sign_this = visual.ImageStim(win, pos=(0, 0), size=(4, 4))
-    sign_next = visual.ImageStim(win, pos=(0, 2.5), size=(2, 2))
+    # sign_next = visual.ImageStim(win, pos=(0, 2.5), size=(2, 2))
     print("Circle stim initialized")
     message = visual.TextStim(
         win,
@@ -672,22 +707,14 @@ def main():
     # simplified specification assuming p(draw|stop) = p(stop|draw) and p(draw|draw) = p(stop|stop)
     task_trials = TrialHandlerExt(
         trialList=[
-            {"trialtype": "switch_expected",   "precue": "reliable",              "weight": 7}, 
-            {"trialtype": "switch_expected",   "precue": "unreliable_stay",       "weight": 1},
-            {"trialtype": "switch_expected",   "precue": "unreliable_unexpected", "weight": 1},
-            {"trialtype": "switch_expected",   "precue": "unreliable_none",       "weight": 1},
-            
-            {"trialtype": "switch_unexpected", "precue": "reliable",              "weight": 7},
-            {"trialtype": "switch_unexpected", "precue": "unreliable_stay",       "weight": 1},
-            {"trialtype": "switch_unexpected", "precue": "unreliable_expected",   "weight": 1},
-            {"trialtype": "switch_unexpected", "precue": "unreliable_none",       "weight": 1},
-            
-            {"trialtype": "stay",              "precue": "reliable",              "weight": 7},
-            {"trialtype": "stay",              "precue": "unreliable_expected",   "weight": 1},
-            {"trialtype": "stay",              "precue": "unreliable_unexpected", "weight": 1},
-            {"trialtype": "stay",              "precue": "unreliable_none",       "weight": 1},
+            {"trialtype": "switch_expected", "timetype": "common", "weight": 7},
+            {"trialtype": "switch_expected", "timetype": "rare", "weight": 3},
+            {"trialtype": "switch_unexpected", "timetype": "common", "weight": 7},
+            {"trialtype": "switch_unexpected", "timetype": "rare", "weight": 3},
+            {"trialtype": "stay", "timetype": "common", "weight": 7},
+            {"trialtype": "stay", "timetype": "rare", "weight": 3},
         ],
-        nReps=1,
+        nReps=4,
         method="fullRandom",
     )
 
@@ -702,7 +729,7 @@ def main():
             circle,
             keyboard,
             sign_this,
-            sign_next,
+            # sign_next,
             exp,
             ttl,
             task_trials,
