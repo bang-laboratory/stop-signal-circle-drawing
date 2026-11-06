@@ -39,38 +39,51 @@ KEY_RIGHT = ["right", "2", "x"]
 KEY_TTL = "t"
 
 
-def configure_logging(name: str):
-    psychopy_logging.console.setLevel(psychopy_logging.DEBUG)
-    file_logger = psychopy_logging.LogFile(
-        f"logs/{name}_{datetime.datetime.now().strftime('%Y_%m_%d_%H_%M_%S')}.log",
-        level=psychopy_logging.DATA,
-        filemode="w+",
-        encoding="utf-8",
-    )
+class PsychopyLoggerStdlibTarget:
+    """Looks like a psychopy LogFile to psychopy's root logger,
+    but forwards each entry into standard logging instead."""
 
-    # logger = logging.getLogger()
-    # #logging.console.setLevel(logging.DEBUG)
-    # logger.setLevel(loglevel)
-    # psychopy_logger = psychopy_logging.root
-    # pathlib.Path("logs").mkdir(exist_ok=True)
+    level = psychopy_logging.DEBUG
+    stream = None  # psychopy's flush() checks this attribute; None is fine
 
-    # log_formatter = logging.Formatter(
-    #     fmt="%(asctime)s - %(levelname)5s - %(name)s - %(lineno)d - %(message)s"
-    # )
+    def __init__(self, std_logger: logging.Logger):
+        self.std_logger = std_logger
 
-    # file_logger = logging.FileHandler(
-    #     f"logs/{name}_{datetime.datetime.now().strftime('%Y_%m_%d_%H_%M_%S')}.log"
-    # )
-    # file_logger.setLevel(logging.DEBUG)
-    # file_logger.setFormatter(log_formatter)
-    # # logger.addHandler(file_logger)
-    # psychopy_logger.addTarget(file_logger)
+    def write(self, txt: str):
+        line = txt.rstrip("\n")
+        if not line:
+            return
+        _, levelname, message = line.split("\t", 2)
+        level = psychopy_logging._levelNames.get(levelname, psychopy_logging.INFO)
+        self.std_logger.log(level, message)
 
-    # stream_logger = logging.StreamHandler(stream=sys.stderr)
-    # stream_logger.setLevel(loglevel)
-    # stream_logger.setFormatter(log_formatter)
-    # #  logger.addHandler(stream_logger)
-    # psychopy_logger.addTarget(stream_logger)
+
+def configure_logging(name: str) -> logging.Logger:
+    pathlib.Path("logs").mkdir(exist_ok=True)
+    ts = datetime.datetime.now().strftime("%Y_%m_%d_%H_%M_%S")
+
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+
+    fmt = logging.Formatter("%(asctime)s - %(levelname)5s - %(name)s - %(message)s")
+
+    fh = logging.FileHandler(f"logs/{name}_{ts}.log", encoding="utf-8")
+    fh.setLevel(logging.DEBUG)
+    fh.setFormatter(fmt)
+    logger.addHandler(fh)
+
+    sh = logging.StreamHandler(sys.stderr)
+    sh.setLevel(logging.INFO)
+    sh.setFormatter(fmt)
+    logger.addHandler(sh)
+
+    # route psychopy's output into this logger
+    psychopy_logging.root.addTarget(PsychopyLoggerStdlibTarget(logger))
+    psychopy_logging.console.setLevel(
+        psychopy_logging.CRITICAL
+    )  # silence its stdout spam
+
+    return logger
 
 
 """
@@ -93,9 +106,9 @@ COLORS = {
 
 
 def check_exit(keyboard: Keyboard, ttl: ExperimentHandler | None):
-    # print(f"Checking for keypresses: {keyboard}")
+    # logger.info(f"Checking for keypresses: {keyboard}")
     for key in keyboard.getKeys(waitRelease=False):
-        print(f"Keypress: {key}")
+        logger.debug(f"Keypress: {key}")
         if key == KEY_TTL and ttl is not None:
             ttl.addData("stamp", key.rt)
             ttl.nextEntry()
@@ -106,9 +119,9 @@ def check_exit(keyboard: Keyboard, ttl: ExperimentHandler | None):
 def get_key_presses(
     keyboard: Keyboard, ttl: ExperimentHandler | None
 ) -> Generator[KeyPress, None, None]:
-    # print(f"Checking for keypresses: {keyboard}")
+    # logger.info(f"Checking for keypresses: {keyboard}")
     for key in keyboard.getKeys(waitRelease=False):
-        print(f"Keypress: {key}")
+        logger.debug(f"Keypress: {key}")
         if key == KEY_TTL and ttl is not None:
             ttl.addData("stamp", key.rt)
             ttl.nextEntry()
@@ -144,7 +157,6 @@ def run_circledrawing_stopsignal_trial(
     ttl: ExperimentHandler | None,
     trials: TrialHandler,
     # fixation_time=1,
-    go_time: float = 1,
     # move_time: tuple[float, float] = (3, 5),
     # stop_time: tuple[float, float] = (1, 2),
 ):
@@ -201,7 +213,7 @@ def run_circledrawing_stopsignal_trial(
         win.flip()
         check_exit(keyboard, ttl)
 
-    # print(list(circle.count_rotations()))
+    # logger.info(list(circle.count_rotations()))
     #
     # pre_round_points += get_points(
     #     current_state, current_direction, circle.count_rotations()
@@ -223,7 +235,7 @@ def run_circledrawing_stopsignal_trial(
         # pre_cue = calc_precue(
         #     current_state, next_state, last_moving_state, trial["precue"]
         # )
-        print(
+        logger.info(
             f"Trial: {current_state=}, {trial['trialtype']=}, {trial['timetype']=}, {next_state=}"
         )
         sign_this.image = (
@@ -354,7 +366,7 @@ def get_info(state_path: pathlib.Path) -> dict[str, str]:
         data = dialog.show()
         dialog.validate()
         if data is not None and all(data.values()):
-            # print(data)
+            # logger.info(data)
             retval = dict(data)
             retval["completed_blocks"] = []
             return retval
@@ -630,10 +642,12 @@ def setup_ttl(
 
 
 def main():
+    global logger
+    logger = configure_logging("circle")
     root = pathlib.Path(sys.argv[0]).parent.parent.parent
     state_path = root / "stop_signal_state.json"
     state = get_info(state_path)
-    print(f"Got state {state}")
+    logger.debug(f"Got state {state}")
 
     win = visual.Window(
         # FIXME screen settings
@@ -649,27 +663,27 @@ def main():
         color="black",
     )
     win.flip()
-    print("Window initialized")
+    logger.info("Window initialized")
     mouse = Mouse(win=win, visible=True, newPos=(0, 0))
-    print("Mouse initialized")
+    logger.info("Mouse initialized")
     keyboard = Keyboard()
-    print("Keyboard initialized")
+    logger.info("Keyboard initialized")
     clock = core.Clock()
-    print("Clock initialized")
+    logger.info("Clock initialized")
     circle = DrawingCircle(
         win,
         mouse,
         clock,
-        radius=5,
+        radius=6,
         circleWidth=5,
         # pre-allocate np.ndarrays for the mouse positions across all frames
         max_drawing_segments=100,
         max_drawing_samples=FPS * 100,  # TODO: bigger buffer?
         backgroundColor="black",
     )
-    sign_this = visual.ImageStim(win, pos=(0, 0), size=(4, 4))
+    sign_this = visual.ImageStim(win, pos=(0, 13), size=(4, 4))
     # sign_next = visual.ImageStim(win, pos=(0, 2.5), size=(2, 2))
-    print("Circle stim initialized")
+    logger.info("Circle stim initialized")
     message = visual.TextStim(
         win,
         text="",
@@ -680,7 +694,7 @@ def main():
         alignText="left",
         anchorHoriz="center",
     )
-    print("Text stim initialized")
+    logger.info("Text stim initialized")
     start_timestamp = datetime.datetime.now().isoformat()
     ttl = setup_ttl(state, root, start_timestamp)
     # direction_marker = visual.TextStim(
@@ -688,7 +702,7 @@ def main():
     # )
     # points = visual.TextStim(win, text="0", pos=(0, 0), height=3, color="grey")
 
-    print("ttl initialized")
+    logger.info("ttl initialized")
 
     exp = ExperimentHandler(
         dataFileName=root
@@ -723,7 +737,7 @@ def main():
 
     exp.addLoop(task_trials)
 
-    print("Experiment data initialized")
+    logger.info("Experiment data initialized")
     try:
         run_intro(win, keyboard, mouse, ttl, state, message)
         run_circledrawing_stopsignal_trial(
@@ -740,15 +754,15 @@ def main():
         run_goodbye(win, keyboard, mouse, ttl, state)
         ask_save_state(state_path, state, task_trials)
     except Exception as e:
-        print(e)
+        logger.error(e)
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
         if ttl is not None:
             ttl.saveAsWideText(ttl.dataFileName, fileCollisionMethod="overwrite")
         win.close()
         exp.close()
+        logger.info("Data saved.")
 
 
 if __name__ == "__main__":
-    configure_logging("circle")
     main()
