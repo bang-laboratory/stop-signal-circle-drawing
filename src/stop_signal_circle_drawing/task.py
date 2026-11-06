@@ -3,6 +3,9 @@
 """
 On linux, set the wacom tablet to use the appropriate screen
 xsetwacom --set 'Wacom Intuos S Pen stylus' MapToOutput DP-3-3
+
+On linux, requires giving "realtime" permissions to the python binary
+set_cap sys_cap_nice+ep /usr/bin/python
 """
 
 import colorsys
