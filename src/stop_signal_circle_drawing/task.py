@@ -225,9 +225,6 @@ def run_circledrawing_stopsignal_trial(
     #############
     # each trial is either a "stop" or "go" signal + a variable time gray "continue" period
     for trial in trials:
-        # unit: seconds. resolution: 1 frame
-        # first param: min time
-        # second param: mean exponential extra time after min
         wait_time = calc_wait_time(trial)
         next_state = calc_next_state(
             current_state, last_moving_state, trial["trialtype"]
@@ -599,21 +596,15 @@ def calc_precue(
 
 def calc_wait_time(trial: dict) -> float:
     match trial["timetype"]:
-        # min-truncate at 0.5
         case "common":
-            # NOTE: scipy.stats.truncnorm truncates with lb=a, ub=b on the scale of the standard normal!
-            return scipy.stats.truncnorm.rvs(
-                a=-7,  # 7 standard deviations below loc, 4 + (-7*0.5) = 0.5
-                b=999,
+            return scipy.stats.uniform.rvs(
                 loc=4,
-                scale=0.5,
+                scale=2,
             )
         case "rare":
-            return scipy.stats.truncnorm.rvs(
-                a=-3,
-                b=999,
+            return scipy.stats.uniform.rvs(
                 loc=2,
-                scale=0.5,
+                scale=1,
             )
         case _:
             raise KeyError
