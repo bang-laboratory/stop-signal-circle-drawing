@@ -304,7 +304,8 @@ def run_circledrawing_stopsignal_trial(
 
         trials.addData("time_gray_stop", clock.getTime())
         carry_over_ongoing_line = circle.in_ongoing_line
-        movement_data = circle.reset_drawing()
+        movement_data = circle.drawing_vertices
+        circle.reset_drawing()
         circle.in_ongoing_line = carry_over_ongoing_line
         # if current_state == "go":'
         # reaction time = time_drawing_started - time_trialstart
@@ -667,9 +668,6 @@ def main():
         clock,
         radius=6,
         circleWidth=5,
-        # pre-allocate np.ndarrays for the mouse positions across all frames
-        max_drawing_segments=100,
-        max_drawing_samples=FPS * 100,  # TODO: bigger buffer?
         backgroundColor="black",
     )
     sign_this = visual.ImageStim(win, pos=(0, 13), size=(4, 4))
