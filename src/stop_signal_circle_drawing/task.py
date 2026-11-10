@@ -744,8 +744,8 @@ def main():
         )
         run_goodbye(win, keyboard, mouse, ttl, state)
         ask_save_state(state_path, state, task_trials)
-    except Exception as e:
-        logger.error(e)
+    except:
+        logger.exception("Critical error")
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
         if ttl is not None:
