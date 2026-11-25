@@ -141,7 +141,58 @@ def get_key_presses(
 #         return sum(abs(segment) * PENALTY_CONSTANT for segment in rotations) * 10
 
 
-def run_circledrawing_stopsignal_trial(
+def run_circledrawing_stopsignal_blocks(
+    win: visual.Window,
+    clock: core.Clock,
+    circle: DrawingCircle,
+    keyboard: Keyboard,
+    sign_this: visual.ImageStim,
+    message: visual.TextStim,
+    mouse: Mouse,
+    wacom: WacomPen,
+    # sign_next: visual.ImageStim,
+    exp: ExperimentHandler,
+    ttl: ExperimentHandler | None,
+    trial_list: list[dict],
+    blocks: TrialHandler,
+):
+    for block_id, block in enumerate(blocks):
+        task_trials = TrialHandlerExt(
+            trialList=trial_list,
+            nReps=1,
+            method="fullRandom",
+        )
+
+        # guarantee gaps between rares of at least 2 via rejection sampling
+        resample_trials_constraint(task_trials, block_ok_rare_gap)
+
+        exp.addLoop(task_trials)
+        run_circledrawing_stopsignal_trials(
+            win,
+            clock,
+            circle,
+            keyboard,
+            wacom,
+            sign_this,
+            # sign_next,
+            exp,
+            ttl,
+            task_trials,
+            block_id,
+        )
+
+        if not blocks.thisN == (blocks.nTotal - 1):  # in last block
+            show_instructions(
+                win,
+                message,
+                keyboard,
+                ttl,
+                mouse,
+                f"Færdig med {blocks.thisN + 1} ud af {blocks.nTotal} ture.\n\nTryk når du er klar til at tegne igen.",
+            )
+
+
+def run_circledrawing_stopsignal_trials(
     win: visual.Window,
     clock: core.Clock,
     circle: DrawingCircle,
@@ -151,11 +202,12 @@ def run_circledrawing_stopsignal_trial(
     exp: ExperimentHandler,
     ttl: ExperimentHandler | None,
     trials: TrialHandler,
+    block_id: int,
     # fixation_time=1,
     # move_time: tuple[float, float] = (3, 5),
     # stop_time: tuple[float, float] = (1, 2),
 ):
-    # TODO questions for authors
+    # TODO future questions for authors
     # - can we see script
     # - timings
     # - whats the reason for switching directions
@@ -171,6 +223,7 @@ def run_circledrawing_stopsignal_trial(
     )
     sign_this.image = pathlib.Path("stimulus") / "roadsigns" / f"{current_state}.png"
     # sign_next.image = pathlib.Path("stimulus") / "roadsigns" / f"{next_state}.png"
+    circle.reset_drawing()
 
     interpolation_time = 0.5
 
@@ -236,7 +289,8 @@ def run_circledrawing_stopsignal_trial(
         # sign_next.image = pathlib.Path("stimulus") / "roadsigns" / f"{pre_cue}.png"
 
         # direction_marker.text = current_direction
-        trials.addData("move_duration", wait_time)
+        trials.addData("block_id", block_id)
+        trials.addData("wait_time", wait_time)
         trials.addData("time_trialstart", clock.getTime())
 
         if current_state in ["clockwise", "counterclockwise"]:
@@ -402,8 +456,8 @@ def run_intro(
             ttl,
             mouse,
             [
-                "Opgaven er at køre så mange omgange du kan. Når der bliver rødt skal du stoppe indtil det bliver grønt igen."
-                "Du skal skiftvis køre med og imod urets retning\n\nPilen viser hvilken retning du skal køre >>",
+                "Opgaven er at køre så mange omgange du kan. Når der bliver rødt skal du stoppe indtil det bliver grønt igen.",
+                "Du kan blive bedt om at køre med og imod urets retning.\n\nTrafikskiltet viser hvilken retning du skal køre.",
                 "Tryk når du er klar til at tegne",
             ],
         )
@@ -590,6 +644,41 @@ def calc_precue(
             raise KeyError
 
 
+def block_ok_rare_gap(
+    trials: TrialHandler, order: np.ndarray, min_gap: int = 2
+) -> bool:
+    """order: this block's trial indices, in presentation order."""
+    last_rare = -1
+    for pos, idx in enumerate(order):
+        if trials.trialList[idx]["timetype"] == "rare":
+            if pos - last_rare - 1 < min_gap:
+                return False
+            last_rare = pos
+    return True
+
+
+def resample_trials_constraint(
+    trials: TrialHandler, block_ok: Callable, max_attempts: int = 10000
+):
+    seq = trials.sequenceIndices
+    rng = np.random.default_rng(
+        trials.seed
+    )  # TODO: is there a problem reusing this seed?
+    for block in range(seq.shape[1]):
+        for it in range(max_attempts):
+            if block_ok(trials, seq[:, block]):
+                logger.info(
+                    f"Found valid order for block {block} after {it + 1} attempts"
+                )
+                break
+            rng.shuffle(seq[:, block])
+        else:
+            # raise RuntimeError()
+            logger.critical(
+                f"No valid order found for block {block} after {it + 1} attempts"
+            )
+
+
 def calc_wait_time(trial: dict) -> float:
     match trial["timetype"]:
         case "common":
@@ -706,34 +795,39 @@ def main():
     # )
 
     # simplified specification assuming p(draw|stop) = p(stop|draw) and p(draw|draw) = p(stop|stop)
-    task_trials = TrialHandlerExt(
-        trialList=[
-            {"trialtype": "switch_expected", "timetype": "common", "weight": 7},
-            {"trialtype": "switch_expected", "timetype": "rare", "weight": 3},
-            {"trialtype": "switch_unexpected", "timetype": "common", "weight": 7},
-            {"trialtype": "switch_unexpected", "timetype": "rare", "weight": 3},
-            {"trialtype": "stay", "timetype": "common", "weight": 7},
-            {"trialtype": "stay", "timetype": "rare", "weight": 3},
-        ],
-        nReps=4,
-        method="fullRandom",
-    )
+    # NOTE: if you make rares too common, the constraint for 2+ gaps will be too hard to fulfill
+    task_trial_list = [
+        {"trialtype": "switch_expected", "timetype": "common", "weight": 8},
+        {"trialtype": "switch_expected", "timetype": "rare", "weight": 2},
+        {"trialtype": "switch_unexpected", "timetype": "common", "weight": 8},
+        {"trialtype": "switch_unexpected", "timetype": "rare", "weight": 2},
+        {"trialtype": "stay", "timetype": "common", "weight": 8},
+        {"trialtype": "stay", "timetype": "rare", "weight": 2},
+    ]
 
-    exp.addLoop(task_trials)
+    task_blocks = TrialHandler(
+        [{"blocktype": "standard"}],
+        nReps=5,
+    )
+    exp.addLoop(task_blocks)
 
     logger.info("Experiment data initialized")
     try:
         run_intro(win, keyboard, mouse, ttl, state, message)
-        run_circledrawing_stopsignal_trial(
+        run_circledrawing_stopsignal_blocks(
             win,
             clock,
             circle,
             keyboard,
             sign_this,
+            message,
+            mouse,
+            wacom,
             # sign_next,
             exp,
             ttl,
-            task_trials,
+            task_trial_list,
+            task_blocks,
         )
         run_goodbye(win, keyboard, mouse, ttl, state)
         ask_save_state(state_path, state, task_trials)
