@@ -14,7 +14,7 @@ import json
 import logging
 import pathlib
 import sys
-from typing import Generator, Union
+from typing import Callable, Generator, Union
 
 import numpy as np
 import psychopy.logging as psychopy_logging
@@ -62,20 +62,22 @@ def configure_logging(name: str) -> logging.Logger:
     pathlib.Path("logs").mkdir(exist_ok=True)
     ts = datetime.datetime.now().strftime("%Y_%m_%d_%H_%M_%S")
 
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.DEBUG)
 
     fmt = logging.Formatter("%(asctime)s - %(levelname)5s - %(name)s - %(message)s")
 
     fh = logging.FileHandler(f"logs/{name}_{ts}.log", encoding="utf-8")
     fh.setLevel(logging.DEBUG)
     fh.setFormatter(fmt)
-    logger.addHandler(fh)
+    root_logger.addHandler(fh)
 
     sh = logging.StreamHandler(sys.stderr)
     sh.setLevel(logging.INFO)
     sh.setFormatter(fmt)
-    logger.addHandler(sh)
+    root_logger.addHandler(sh)
+
+    logger = logging.getLogger(name)
 
     # route psychopy's output into this logger
     psychopy_logging.root.addTarget(PsychopyLoggerStdlibTarget(logger))
@@ -85,13 +87,6 @@ def configure_logging(name: str) -> logging.Logger:
 
     return logger
 
-
-"""
-TODO
-
-- "yellow state" when drawing wrong direction
-
-"""
 
 COLORS = {
     # "points_green": "green",
@@ -635,7 +630,7 @@ def setup_ttl(
 
 def main():
     global logger
-    logger = configure_logging("circle")
+    logger = configure_logging(__name__)
     root = pathlib.Path(sys.argv[0]).parent.parent.parent
     state_path = root / "stop_signal_state.json"
     state = get_info(state_path)
@@ -742,7 +737,7 @@ def main():
         )
         run_goodbye(win, keyboard, mouse, ttl, state)
         ask_save_state(state_path, state, task_trials)
-    except:
+    except Exception:
         logger.exception("Critical error")
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
