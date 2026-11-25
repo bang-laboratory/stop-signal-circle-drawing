@@ -29,7 +29,7 @@ from psychopy.data import (
 from psychopy.event import Mouse
 from psychopy.gui.qtgui import Dlg
 from psychopy.hardware.keyboard import Keyboard, KeyPress
-from psychopy_dblab_stim import DrawingCircle
+from psychopy_dblab_stim import DrawingCircle, WacomPen, serialise_segment_list
 
 from .colors import hex_to_psychopy_rgb, interpolate_color
 
@@ -197,6 +197,7 @@ def run_circledrawing_stopsignal_trials(
     clock: core.Clock,
     circle: DrawingCircle,
     keyboard: Keyboard,
+    wacom: WacomPen,
     sign_this: visual.ImageStim,
     # sign_next: visual.ImageStim,
     exp: ExperimentHandler,
@@ -353,7 +354,7 @@ def run_circledrawing_stopsignal_trials(
 
         trials.addData("time_gray_stop", clock.getTime())
         carry_over_ongoing_line = circle.in_ongoing_line
-        movement_data = circle.drawing_vertices
+        movement_data = serialise_segment_list(circle.drawing_vertices)
         circle.reset_drawing()
         circle.in_ongoing_line = carry_over_ongoing_line
         # if current_state == "go":'
@@ -746,15 +747,18 @@ def main():
     logger.info("Keyboard initialized")
     clock = core.Clock()
     logger.info("Clock initialized")
+    wacom = WacomPen()
+    logger.info("Wacom tablet initialized")
     circle = DrawingCircle(
         win,
-        mouse,
+        wacom,
         clock,
         radius=6,
         circleWidth=5,
         backgroundColor="black",
+        pos=(0, -3),
     )
-    sign_this = visual.ImageStim(win, pos=(0, 13), size=(4, 4))
+    sign_this = visual.ImageStim(win, pos=(0, 12), size=(4, 4))
     # sign_next = visual.ImageStim(win, pos=(0, 2.5), size=(2, 2))
     logger.info("Circle stim initialized")
     message = visual.TextStim(
@@ -840,6 +844,7 @@ def main():
         win.close()
         exp.close()
         logger.info("Data saved.")
+        wacom.close()
 
 
 if __name__ == "__main__":
