@@ -111,7 +111,7 @@ def check_exit(keyboard: Keyboard, ttl: ExperimentHandler | None):
     for key in keyboard.getKeys(waitRelease=False):
         logger.debug(f"Keypress: {key}")
         if key == KEY_TTL and ttl is not None:
-            ttl.addData("stamp", key.rt)
+            ttl.addData("stamp", key.tDown)
             ttl.nextEntry()
         if key == "escape":
             raise KeyboardInterrupt
@@ -124,9 +124,9 @@ def get_key_presses(
     for key in keyboard.getKeys(waitRelease=False):
         logger.debug(f"Keypress: {key}")
         if key == KEY_TTL and ttl is not None:
-            ttl.addData("stamp", key.rt)
+            ttl.addData("stamp", key.tDown)
             ttl.nextEntry()
-        if key == "escape":
+        elif key == "escape":
             raise KeyboardInterrupt
         else:
             yield key
@@ -324,7 +324,8 @@ def run_circledrawing_stopsignal_trials(
                 check_exit(keyboard, ttl)
                 wait_timer += 1
             print(f"Found {current_state} drawing, continuing")
-            trials.addData("time_drawing_started", circle.wacom_data[0])
+
+            trials.addData("time_drawing_started", circle.wacom_data[0, 0])  # FIXME
         else:  # stop
             current_circle_color = COLORS["circle_red"]
             circle.outer_circle.color = hex_to_psychopy_rgb(current_circle_color)
@@ -373,7 +374,7 @@ def run_circledrawing_stopsignal_trials(
 
         trials.addData("time_gray_stop", clock.getTime())
         logger.debug(f"Saving {len(circle.wacom_data)} rows of movement data")
-        movement_data = serialise_segment_list(circle.wacom_data)
+        movement_data = circle.wacom_data.export()
         # logger.info(f"{circle.wacom_data=}")
         circle.reset_drawing()
         # if current_state == "go":'
@@ -708,7 +709,7 @@ def resample_trials_constraint(
             rng.shuffle(seq[:, block])
         else:
             # raise RuntimeError()
-            logger.critical(
+            logger.exception(
                 f"No valid order found for block {block} after {it + 1} attempts"
             )
 
@@ -727,6 +728,18 @@ def calc_wait_time(trial: dict) -> float:
             )
         case _:
             raise KeyError
+
+
+def ttl_is_still_running(clock, keyboard, ttl: TrialHandler):
+    """
+    check that it has been at least 1 second + epsilon since the last ttl trigger
+    """
+    # process input buffer
+    list(get_key_presses(keyboard, ttl))
+    last_stamp = next((e["stamp"] for e in reversed(ttl.data) if "stamp" in e), None)
+    if last_stamp is None:
+        return False
+    return clock.getTime() - last_stamp < 2  # 2 seconds
 
 
 def setup_ttl(
@@ -879,6 +892,8 @@ def main():
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
         if ttl is not None:
+            while not ttl_is_still_running(clock, keyboard, ttl):
+                win.flip()
             ttl.saveAsWideText(ttl.dataFileName, fileCollisionMethod="overwrite")
         win.close()
         exp.close()
