@@ -277,7 +277,6 @@ def run_circledrawing_stopsignal_trials(
     # )
 
     current_state = next_state
-    circle.reset_drawing()
 
     #############
     # each trial is either a "stop" or "go" signal + a variable time gray "continue" period
@@ -301,6 +300,7 @@ def run_circledrawing_stopsignal_trials(
         trials.addData("block_id", block_id)
         trials.addData("wait_time", wait_time)
         trials.addData("time_trialstart", clock.getTime())
+        circle.reset_drawing()
 
         wait_timer = 0
         if current_state in ["clockwise", "counterclockwise"]:
@@ -781,7 +781,7 @@ def main():
         size=[1920, 1200],
         #
         fullscr=True,
-        waitBlanking=False,
+        waitBlanking=True,
         monitor="default",
         units="deg",
         checkTiming=False,
