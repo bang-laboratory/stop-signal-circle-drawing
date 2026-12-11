@@ -310,6 +310,7 @@ def run_circledrawing_stopsignal_trials(
             # points.color = COLORS["points_gray"]
 
             # wait for first input IN THE CORRECT DIRECTION
+
             while not (
                 circle.has_drawing_samples()
                 and circle.drawing_correct_direction(current_state)
@@ -730,7 +731,7 @@ def calc_wait_time(trial: dict) -> float:
             raise KeyError
 
 
-def ttl_is_still_running(clock, keyboard, ttl: TrialHandler):
+def ttl_has_gone_quiet(clock, keyboard, ttl: TrialHandler):
     """
     check that it has been at least 1 second + epsilon since the last ttl trigger
     """
@@ -738,8 +739,8 @@ def ttl_is_still_running(clock, keyboard, ttl: TrialHandler):
     list(get_key_presses(keyboard, ttl))
     last_stamp = next((e["stamp"] for e in reversed(ttl.data) if "stamp" in e), None)
     if last_stamp is None:
-        return False
-    return clock.getTime() - last_stamp < 2  # 2 seconds
+        return True
+    return (clock.getTime() - last_stamp) >= 2  # 2 seconds
 
 
 def setup_ttl(
@@ -892,7 +893,7 @@ def main():
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
         if ttl is not None:
-            while not ttl_is_still_running(clock, keyboard, ttl):
+            while not ttl_has_gone_quiet(clock, keyboard, ttl):
                 win.flip()
             ttl.saveAsWideText(ttl.dataFileName, fileCollisionMethod="overwrite")
         win.close()
