@@ -326,7 +326,9 @@ def run_circledrawing_stopsignal_trials(
                 wait_timer += 1
             print(f"Found {current_state} drawing, continuing")
 
-            trials.addData("time_drawing_started", circle.wacom_data[0, 0])  # FIXME
+            trials.addData(
+                "time_drawing_started", circle.first_touch_edge_timestamp("down")
+            )
         else:  # stop
             current_circle_color = COLORS["circle_red"]
             circle.outer_circle.color = hex_to_psychopy_rgb(current_circle_color)
@@ -341,7 +343,9 @@ def run_circledrawing_stopsignal_trials(
                 win.flip()
                 check_exit(keyboard, ttl)
                 wait_timer += 1
-            trials.addData("time_drawing_stopped", clock.getTime())
+            trials.addData(
+                "time_drawing_stopped", circle.first_touch_edge_timestamp("up")
+            )
         sign_this.size = (4, 4)
         # continue for interpolation_time seconds
         for frame, interp_color in zip(
@@ -356,24 +360,24 @@ def run_circledrawing_stopsignal_trials(
             circle.draw()
             # sign_next.draw()
             sign_this.draw()
-            win.flip()
+            latest_frame_flip = win.flip()
             check_exit(keyboard, ttl)
 
-        trials.addData("time_gray_start", clock.getTime())
+        trials.addData("time_gray_start", latest_frame_flip)
         # continue with the gray "Move time" circle
         circle.outer_circle.color = hex_to_psychopy_rgb(COLORS["circle_gray"])
         for _ in range(int(FPS * (wait_time - interpolation_time))):
             circle.draw()
             # sign_next.draw()
             sign_this.draw()
-            win.flip()
+            latest_frame_flip = win.flip()
             check_exit(keyboard, ttl)
 
         # pre_round_points += get_points(
         #     current_state, current_direction, circle.count_rotations()
         # )
 
-        trials.addData("time_gray_stop", clock.getTime())
+        trials.addData("time_trialend", latest_frame_flip)
         logger.debug(f"Saving {len(circle.wacom_data)} rows of movement data")
         movement_data = circle.wacom_data.export()
         # logger.info(f"{circle.wacom_data=}")
@@ -794,6 +798,7 @@ def main():
     keyboard = Keyboard()
     logger.info("Keyboard initialized")
     clock = core.Clock()
+    psychopy_logging.setDefaultClock(clock)
     logger.info("Clock initialized")
     wacom = WacomPen(clock=clock)
     logger.info("Wacom tablet initialized")
