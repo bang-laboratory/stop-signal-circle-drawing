@@ -16,27 +16,7 @@ import pathlib
 import sys
 from typing import Callable, Generator, Union
 
-import numpy as np
 import psychopy.logging as psychopy_logging
-import scipy
-from psychopy import core, monitors, visual
-from psychopy.data import (
-    ExperimentHandler,
-    TrialHandler,
-    TrialHandlerExt,
-    createFactorialTrialList,
-)
-from psychopy.event import Mouse
-from psychopy.gui.qtgui import Dlg
-from psychopy.hardware.keyboard import Keyboard, KeyPress
-from psychopy_dblab_stim import DrawingCircle, WacomPen, serialise_segment_list
-
-from .colors import hex_to_psychopy_rgb, interpolate_color
-
-FPS = 60
-KEY_LEFT = ["left", "1", "z"]
-KEY_RIGHT = ["right", "2", "x"]
-KEY_TTL = "t"
 
 
 class PsychopyLoggerStdlibTarget:
@@ -73,7 +53,7 @@ def configure_logging(name: str) -> logging.Logger:
     root_logger.addHandler(fh)
 
     sh = logging.StreamHandler(sys.stderr)
-    sh.setLevel(logging.INFO)
+    sh.setLevel(logging.DEBUG)
     sh.setFormatter(fmt)
     root_logger.addHandler(sh)
 
@@ -86,6 +66,31 @@ def configure_logging(name: str) -> logging.Logger:
     )  # silence its stdout spam
 
     return logger
+
+
+logger = configure_logging(__name__)
+
+
+import numpy as np
+import scipy
+from psychopy import core, monitors, visual
+from psychopy.data import (
+    ExperimentHandler,
+    TrialHandler,
+    TrialHandlerExt,
+    createFactorialTrialList,
+)
+from psychopy.event import Mouse
+from psychopy.gui.qtgui import Dlg
+from psychopy.hardware.keyboard import Keyboard, KeyPress
+from psychopy_dblab_stim import DrawingCircle, WacomPen, serialise_segment_list
+
+from .colors import hex_to_psychopy_rgb, interpolate_color
+
+FPS = 60
+KEY_LEFT = ["left", "1", "z"]
+KEY_RIGHT = ["right", "2", "x"]
+KEY_TTL = "t"
 
 
 COLORS = {
@@ -496,6 +501,7 @@ def show_instructions(
     message.text = text[text_idx]
     message.draw()
     win.flip()
+    print("INSTRUCTIONS", text)
 
     while True:
         for key in get_key_presses(keyboard, ttl):
@@ -719,8 +725,6 @@ def setup_ttl(
 
 
 def main():
-    global logger
-    logger = configure_logging(__name__)
     root = pathlib.Path(sys.argv[0]).parent.parent.parent
     state_path = root / "stop_signal_state.json"
     state = get_info(state_path)

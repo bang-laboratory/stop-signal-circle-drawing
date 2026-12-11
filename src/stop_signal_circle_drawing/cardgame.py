@@ -3,8 +3,8 @@
 import datetime
 import pathlib
 import random
-import sys
 import re
+import sys
 
 import polars as pl
 from psychopy import core, event, logging, visual
@@ -19,6 +19,7 @@ from psychopy_dblab_stim import CardStimulus
 from .task import (
     KEY_TTL,
     ask_save_state,
+    configure_logging,
     get_info,
     get_key_presses,
     run_goodbye,
@@ -424,7 +425,7 @@ def main():
         # run_intro(win, keyboard, mouse, ttl, state, message)
         run_cardgame_block(win, clock, keyboard, mouse, ttl, root, state, exp)
     except Exception as e:
-        print(e)
+        logger.exception("Critical error")
     finally:
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
         if ttl is not None:
@@ -433,5 +434,6 @@ def main():
         win.close()
 
 
+logger = configure_logging(__name__)
 if __name__ == "__main__":
     main()
