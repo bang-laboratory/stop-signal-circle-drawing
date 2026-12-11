@@ -303,6 +303,7 @@ def run_circledrawing_stopsignal_trials(
         circle.reset_drawing()
 
         wait_timer = 0
+        first_colored_flip = None
         if current_state in ["clockwise", "counterclockwise"]:
             last_moving_state = current_state
             current_circle_color = COLORS["circle_green"]
@@ -321,14 +322,15 @@ def run_circledrawing_stopsignal_trials(
                     newsize = 7 + np.sin(2 * np.pi * wait_timer / 30)
                     sign_this.size = (newsize, newsize)
                 sign_this.draw()
-                win.flip()
+                flip_ts = win.flip()
+                if first_colored_flip is None:
+                    first_colored_flip = flip_ts
                 check_exit(keyboard, ttl)
                 wait_timer += 1
             print(f"Found {current_state} drawing, continuing")
 
-            trials.addData(
-                "time_drawing_started", circle.first_touch_edge_timestamp("down")
-            )
+            t = circle.first_touch_edge_timestamp("down")
+            trials.addData("time_drawing_started", t)
         else:  # stop
             current_circle_color = COLORS["circle_red"]
             circle.outer_circle.color = hex_to_psychopy_rgb(current_circle_color)
@@ -340,12 +342,14 @@ def run_circledrawing_stopsignal_trials(
                     newsize = 7 + np.sin(2 * np.pi * wait_timer / 30)
                     sign_this.size = (newsize, newsize)
                 sign_this.draw()
-                win.flip()
+                flip_ts = win.flip()
+                if first_colored_flip is None:
+                    first_colored_flip = flip_ts
                 check_exit(keyboard, ttl)
                 wait_timer += 1
-            trials.addData(
-                "time_drawing_stopped", circle.first_touch_edge_timestamp("up")
-            )
+            t = circle.first_touch_edge_timestamp("up")
+            trials.addData("time_drawing_stopped", t)
+        trials.addData("time_first_colored_frame", first_colored_flip)
         sign_this.size = (4, 4)
         # continue for interpolation_time seconds
         for frame, interp_color in zip(
@@ -361,6 +365,8 @@ def run_circledrawing_stopsignal_trials(
             # sign_next.draw()
             sign_this.draw()
             latest_frame_flip = win.flip()
+            if first_colored_flip is None:
+                first_colored_flip = latest_frame_flip
             check_exit(keyboard, ttl)
 
         trials.addData("time_gray_start", latest_frame_flip)
@@ -378,6 +384,7 @@ def run_circledrawing_stopsignal_trials(
         # )
 
         trials.addData("time_trialend", latest_frame_flip)
+        trials.addData("reaction_time", t - first_colored_flip)
         logger.debug(f"Saving {len(circle.wacom_data)} rows of movement data")
         movement_data = circle.wacom_data.export()
         # logger.info(f"{circle.wacom_data=}")
