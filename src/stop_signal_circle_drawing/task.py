@@ -41,6 +41,7 @@ class PsychopyLoggerStdlibTarget:
 
 def configure_logging(name: str) -> logging.Logger:
     pathlib.Path("logs").mkdir(exist_ok=True)
+    pathlib.Path("data").mkdir(exist_ok=True)
     ts = datetime.datetime.now().strftime("%Y_%m_%d_%H_%M_%S")
 
     root_logger = logging.getLogger()
@@ -329,7 +330,7 @@ def run_circledrawing_stopsignal_trials(
                 wait_timer += 1
             print(f"Found {current_state} drawing, continuing")
 
-            t = circle.first_touch_edge_timestamp("down")
+            t = circle.first_touch_edge_timestamp("down", not_before=first_colored_flip)
             trials.addData("time_drawing_started", t)
         else:  # stop
             current_circle_color = COLORS["circle_red"]
@@ -347,7 +348,7 @@ def run_circledrawing_stopsignal_trials(
                     first_colored_flip = flip_ts
                 check_exit(keyboard, ttl)
                 wait_timer += 1
-            t = circle.first_touch_edge_timestamp("up")
+            t = circle.first_touch_edge_timestamp("up", not_before=first_colored_flip)
             trials.addData("time_drawing_stopped", t)
         trials.addData("time_first_colored_frame", first_colored_flip)
         sign_this.size = (4, 4)
