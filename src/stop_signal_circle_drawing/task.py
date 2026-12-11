@@ -381,7 +381,6 @@ def run_circledrawing_stopsignal_trials(
         logger.debug(f"Saving {len(circle.wacom_data)} rows of movement data")
         movement_data = circle.wacom_data.export()
         # logger.info(f"{circle.wacom_data=}")
-        circle.reset_drawing()
         # if current_state == "go":'
         # reaction time = time_drawing_started - time_trialstart
         # if current_state == "stop":
@@ -410,7 +409,7 @@ def run_goodbye(
     while any(mouse.getPressed()):
         text.draw()
         win.flip()
-    while (not get_key_presses(keyboard, ttl)) and (not any(mouse.getPressed())):
+    while not any(get_key_presses(keyboard, ttl)) and not any(mouse.getPressed()):
         text.draw()
         win.flip()
 
@@ -742,6 +741,7 @@ def ttl_has_gone_quiet(clock, keyboard, ttl: ExperimentHandler):
     last_stamp = ttl.entries[-1].get("stamp")
     if last_stamp is None:
         return True
+    logger.debug(f"Waiting for TTL to quet.. {last_stamp=}")
     return (clock.getTime() - last_stamp) >= 2  # 2 seconds
 
 
