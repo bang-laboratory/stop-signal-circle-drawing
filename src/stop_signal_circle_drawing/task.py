@@ -792,7 +792,7 @@ def main():
     logger.info("Keyboard initialized")
     clock = core.Clock()
     logger.info("Clock initialized")
-    wacom = WacomPen()
+    wacom = WacomPen(clock=clock)
     logger.info("Wacom tablet initialized")
     circle = DrawingCircle(
         win,
