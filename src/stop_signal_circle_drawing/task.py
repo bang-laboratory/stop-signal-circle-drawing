@@ -13,6 +13,7 @@ import datetime
 import json
 import logging
 import pathlib
+import random
 import sys
 from typing import Callable, Generator, Union
 
@@ -193,7 +194,9 @@ def run_circledrawing_stopsignal_blocks(
                 keyboard,
                 ttl,
                 mouse,
-                f"Færdig med {blocks.thisN + 1} ud af {blocks.nTotal} ture.\n\nTryk når du er klar til at tegne igen.",
+                f"Færdig med {blocks.thisN + 1} ud af {blocks.nTotal} ture.\nHold en kort pause.\n\nBrug {peek_next_trial(blocks)['hand']} hånd.",
+                min_wait=10 * FPS,
+                wait_over_message="\n\nTryk når du vil tegne igen.",
             )
 
 
@@ -299,22 +302,27 @@ def run_circledrawing_stopsignal_trials(
         trials.addData("wait_time", wait_time)
         trials.addData("time_trialstart", clock.getTime())
 
+        wait_timer = 0
         if current_state in ["clockwise", "counterclockwise"]:
             last_moving_state = current_state
             current_circle_color = COLORS["circle_green"]
             circle.outer_circle.color = hex_to_psychopy_rgb(current_circle_color)
             # points.color = COLORS["points_gray"]
 
-            # wait for first input
+            # wait for first input IN THE CORRECT DIRECTION
             while not (
                 circle.has_drawing_samples()
                 and circle.drawing_correct_direction(current_state)
             ):
                 circle.draw()
                 # sign_next.draw()
+                if wait_timer > 2 * FPS:
+                    newsize = 7 + np.sin(2 * np.pi * wait_timer / 30)
+                    sign_this.size = (newsize, newsize)
                 sign_this.draw()
                 win.flip()
                 check_exit(keyboard, ttl)
+                wait_timer += 1
             print(f"Found {current_state} drawing, continuing")
             trials.addData("time_drawing_started", circle.wacom_data[0])
         else:  # stop
@@ -324,11 +332,15 @@ def run_circledrawing_stopsignal_trials(
             while circle._touch:
                 circle.draw()
                 # sign_next.draw()
+                if wait_timer > 2 * FPS:
+                    newsize = 7 + np.sin(2 * np.pi * wait_timer / 30)
+                    sign_this.size = (newsize, newsize)
                 sign_this.draw()
                 win.flip()
                 check_exit(keyboard, ttl)
+                wait_timer += 1
             trials.addData("time_drawing_stopped", clock.getTime())
-
+        sign_this.size = (4, 4)
         # continue for interpolation_time seconds
         for frame, interp_color in zip(
             range(int(FPS * interpolation_time)),
@@ -455,6 +467,7 @@ def run_intro(
     keyboard: Keyboard,
     mouse: Mouse,
     ttl: ExperimentHandler | None,
+    block,
     state: dict,
     message: visual.TextStim,
 ):
@@ -467,9 +480,9 @@ def run_intro(
             ttl,
             mouse,
             [
-                "Opgaven er at køre så mange omgange du kan. Når der bliver rødt skal du stoppe indtil det bliver grønt igen.",
+                "Opgaven er at køre så mange omgange du kan.\nNår der bliver rødt skal du stoppe indtil det bliver grønt igen.",
                 "Du kan blive bedt om at køre med og imod urets retning.\n\nTrafikskiltet viser hvilken retning du skal køre.",
-                "Tryk når du er klar til at tegne",
+                f"Brug {block['hand']} hånd.\nTryk når du er klar til at tegne",
             ],
         )
 
@@ -494,6 +507,8 @@ def show_instructions(
     ttl: ExperimentHandler | None,
     mouse: Mouse,
     text: Union[str, list[str]],
+    min_wait: int = 0,
+    wait_over_message: str | None = None,
 ):
 
     if type(text) is str:
@@ -508,14 +523,21 @@ def show_instructions(
     win.flip()
     print("INSTRUCTIONS", text)
 
+    frame = 0
     while True:
+        message.draw()
+        win.flip()
+        frame += 1
+        if wait_over_message is not None and frame > min_wait:
+            # TODO: this system doesn't work for multi page instructions
+            message.text += wait_over_message
+            wait_over_message = None
         for key in get_key_presses(keyboard, ttl):
             if key in KEY_LEFT:
                 if text_idx > 0:
                     text_idx -= 1
                     message.text = text[text_idx]
-                    message.draw()
-                    win.flip()
+                    continue
                 # elif len(text) == 1:
                 #     # for 1 length messages, continue on any button
                 #     # continue from instructions
@@ -525,9 +547,9 @@ def show_instructions(
                 if text_idx < len(text) - 1:
                     text_idx += 1
                     message.text = text[text_idx]
-                    message.draw()
-                    win.flip()
-                else:
+                    continue
+                elif frame > min_wait:
+                    logger.debug(f"Exiting pause after {frame} frames")
                     return
         if mouse.getPressed()[0]:  # left click -> continue
             while mouse.getPressed()[0]:  # wait for de-press
@@ -535,9 +557,9 @@ def show_instructions(
             if text_idx < len(text) - 1:
                 text_idx += 1
                 message.text = text[text_idx]
-                message.draw()
-                win.flip()
-            else:
+                continue
+            elif frame > min_wait:
+                logger.debug(f"Exiting pause after {frame} frames")
                 return
 
         elif mouse.getPressed()[1]:  # middle click -> go back
@@ -546,8 +568,7 @@ def show_instructions(
             if text_idx > 0:
                 text_idx -= 1
                 message.text = text[text_idx]
-                message.draw()
-                win.flip()
+                continue
 
         elif mouse.getPressed()[2]:  # right click -> go back
             while mouse.getPressed()[2]:  # wait for de-press
@@ -555,8 +576,7 @@ def show_instructions(
             if text_idx > 0:
                 text_idx -= 1
                 message.text = text[text_idx]
-                message.draw()
-                win.flip()
+                continue
 
 
 def peek_next_trial(trials: TrialHandler) -> dict | None:
@@ -765,9 +785,9 @@ def main():
         radius=6,
         circleWidth=5,
         backgroundColor="black",
-        pos=(0, -3),
+        pos=(0, 0),
     )
-    sign_this = visual.ImageStim(win, pos=(0, 12), size=(4, 4))
+    sign_this = visual.ImageStim(win, pos=(0, 0), size=(4, 4))
     # sign_next = visual.ImageStim(win, pos=(0, 2.5), size=(2, 2))
     logger.info("Circle stim initialized")
     message = visual.TextStim(
@@ -810,23 +830,31 @@ def main():
     # simplified specification assuming p(draw|stop) = p(stop|draw) and p(draw|draw) = p(stop|stop)
     # NOTE: if you make rares too common, the constraint for 2+ gaps will be too hard to fulfill
     task_trial_list = [
-        {"trialtype": "switch_expected", "timetype": "common", "weight": 8},
-        {"trialtype": "switch_expected", "timetype": "rare", "weight": 2},
-        {"trialtype": "switch_unexpected", "timetype": "common", "weight": 8},
-        {"trialtype": "switch_unexpected", "timetype": "rare", "weight": 2},
-        {"trialtype": "stay", "timetype": "common", "weight": 8},
-        {"trialtype": "stay", "timetype": "rare", "weight": 2},
+        # 2 / (2+6) = 25% of trials are oddballs
+        {"trialtype": "switch_expected", "timetype": "common", "weight": 9},
+        {"trialtype": "switch_expected", "timetype": "rare", "weight": 3},
+        {"trialtype": "switch_unexpected", "timetype": "common", "weight": 9},
+        {"trialtype": "switch_unexpected", "timetype": "rare", "weight": 3},
+        {"trialtype": "stay", "timetype": "common", "weight": 9},
+        {"trialtype": "stay", "timetype": "rare", "weight": 3},
     ]
 
+    hands = ["venstre", "højre"]
+    random.shuffle(hands)  # random starting hand
     task_blocks = TrialHandler(
-        [{"blocktype": "standard"}],
-        nReps=5,
+        [
+            {"blocktype": "standard", "hand": hands[0]},
+            {"blocktype": "standard", "hand": hands[1]},
+        ],
+        nReps=3,
     )
     exp.addLoop(task_blocks)
 
     logger.info("Experiment data initialized")
     try:
-        run_intro(win, keyboard, mouse, ttl, state, message)
+        run_intro(
+            win, keyboard, mouse, ttl, peek_next_trial(task_blocks), state, message
+        )
         run_circledrawing_stopsignal_blocks(
             win,
             clock,
