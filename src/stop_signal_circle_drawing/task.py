@@ -229,7 +229,7 @@ def run_circledrawing_stopsignal_trials(
     )
     sign_this.image = pathlib.Path("stimulus") / "roadsigns" / f"{current_state}.png"
     # sign_next.image = pathlib.Path("stimulus") / "roadsigns" / f"{next_state}.png"
-    circle.reset_drawing()
+    circle.reset_drawing(reset_touch=True)
 
     interpolation_time = 0.5
 
@@ -241,7 +241,7 @@ def run_circledrawing_stopsignal_trials(
     )  # move_time[0] + np.random.exponential(scale=move_time[1] - move_time[0])
 
     # wait for first input
-    while not circle.has_samples():
+    while not circle.has_drawing_samples():
         circle.draw()
         sign_this.draw()
         win.flip()
@@ -307,19 +307,21 @@ def run_circledrawing_stopsignal_trials(
 
             # wait for first input
             while not (
-                circle.has_samples() and circle.drawing_correct_direction(current_state)
+                circle.has_drawing_samples()
+                and circle.drawing_correct_direction(current_state)
             ):
                 circle.draw()
                 # sign_next.draw()
                 sign_this.draw()
                 win.flip()
                 check_exit(keyboard, ttl)
-            trials.addData("time_drawing_started", clock.getTime())
+            print(f"Found {current_state} drawing, continuing")
+            trials.addData("time_drawing_started", circle.wacom_data[0])
         else:  # stop
             current_circle_color = COLORS["circle_red"]
             circle.outer_circle.color = hex_to_psychopy_rgb(current_circle_color)
             # only start stop time duration after we stop drawing
-            while circle.in_ongoing_line:
+            while circle._touch:
                 circle.draw()
                 # sign_next.draw()
                 sign_this.draw()
@@ -358,15 +360,15 @@ def run_circledrawing_stopsignal_trials(
         # )
 
         trials.addData("time_gray_stop", clock.getTime())
-        carry_over_ongoing_line = circle.in_ongoing_line
-        movement_data = serialise_segment_list(circle.drawing_vertices)
+        logger.debug(f"Saving {len(circle.wacom_data)} rows of movement data")
+        movement_data = serialise_segment_list(circle.wacom_data)
+        # logger.info(f"{circle.wacom_data=}")
         circle.reset_drawing()
-        circle.in_ongoing_line = carry_over_ongoing_line
         # if current_state == "go":'
         # reaction time = time_drawing_started - time_trialstart
         # if current_state == "stop":
         # reaction_time = time_drawing_stopped - time_trialstart
-        trials.addData("drawing_vertices", movement_data)
+        trials.addData("wacom_data", movement_data)
         trials.addData("state", current_state)
         # trials.addData("cued_state", pre_cue)
         exp.nextEntry()
@@ -427,9 +429,12 @@ def get_info(state_path: pathlib.Path) -> dict[str, str]:
             raise ValueError("Dialog input invalid")
 
 
-def ask_save_state(state_path: pathlib.Path, state: dict, task_trials: TrialHandler):
-    assert type(task_trials.extraInfo) is dict
-    state["completed_blocks"].append(task_trials.extraInfo["block"])
+def ask_save_state(
+    state_path: pathlib.Path,
+    state: dict,  # , task_trials: TrialHandler
+):
+    # assert type(task_trials.extraInfo) is dict
+    # state["completed_blocks"].append(task_trials.extraInfo["block"])
 
     if state["mode"] == "laboratory":
         dialog = Dlg(title="Save state and go to at-home mode?", alwaysOnTop=True)
@@ -838,7 +843,7 @@ def main():
             task_blocks,
         )
         run_goodbye(win, keyboard, mouse, ttl, state)
-        ask_save_state(state_path, state, task_trials)
+        ask_save_state(state_path, state)
     except Exception:
         logger.exception("Critical error")
     finally:
