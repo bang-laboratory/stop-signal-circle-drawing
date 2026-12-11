@@ -529,8 +529,6 @@ def show_instructions(
     while True:
         message.draw()
         win.flip()
-        if not win._hasFocus():  # pyglet exposes this via the window handle
-            win.winHandle.activate()  # X11 raise + focus request
         frame += 1
         if wait_over_message is not None and frame > min_wait:
             # TODO: this system doesn't work for multi page instructions
@@ -731,13 +729,13 @@ def calc_wait_time(trial: dict) -> float:
             raise KeyError
 
 
-def ttl_has_gone_quiet(clock, keyboard, ttl: TrialHandler):
+def ttl_has_gone_quiet(clock, keyboard, ttl: ExperimentHandler):
     """
     check that it has been at least 1 second + epsilon since the last ttl trigger
     """
     # process input buffer
     list(get_key_presses(keyboard, ttl))
-    last_stamp = next((e["stamp"] for e in reversed(ttl.data) if "stamp" in e), None)
+    last_stamp = ttl.entries[-1].get("stamp")
     if last_stamp is None:
         return True
     return (clock.getTime() - last_stamp) >= 2  # 2 seconds
@@ -762,6 +760,7 @@ def setup_ttl(
             extraInfo=state,
         )
     else:
+        logger.warning("No TTL set up")
         return None
 
 
@@ -783,6 +782,10 @@ def main():
         units="deg",
         checkTiming=False,
         color="black",
+    )
+    # maintain focus
+    win.winHandle.push_handlers(
+        on_deactivate=lambda: win.winHandle.activate(),
     )
     win.flip()
     logger.info("Window initialized")
