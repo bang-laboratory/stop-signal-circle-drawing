@@ -527,6 +527,8 @@ def show_instructions(
     while True:
         message.draw()
         win.flip()
+        if not win._hasFocus():  # pyglet exposes this via the window handle
+            win.winHandle.activate()  # X11 raise + focus request
         frame += 1
         if wait_over_message is not None and frame > min_wait:
             # TODO: this system doesn't work for multi page instructions
