@@ -907,6 +907,18 @@ def main():
     except Exception:
         logger.exception("Critical error")
     finally:
+        circle.wacom_data._buf.view((np.float64, len(circle.wacom_data._buf.dtype)))[
+            : circle.wacom_data._n, :
+        ]
+        with np.printoptions(threshold=sys.maxsize, linewidth=sys.maxsize):
+            with open("wacom_buffer.csv", "w") as f:
+                np.savetxt(
+                    f,
+                    circle.wacom_data[:, :],
+                    fmt="%g",
+                    delimiter=",",
+                    header=",".join(circle.drawing_data_names),
+                )
         exp.saveAsWideText(exp.dataFileName, fileCollisionMethod="overwrite")
         if ttl is not None:
             while not ttl_has_gone_quiet(clock, keyboard, ttl):
