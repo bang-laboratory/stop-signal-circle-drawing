@@ -806,7 +806,7 @@ def main():
     clock = core.Clock()
     psychopy_logging.setDefaultClock(clock)
     logger.info("Clock initialized")
-    wacom = WacomPen(clock=clock, exclusive=True)
+    wacom = WacomPen(clock=clock)
     logger.info("Wacom tablet initialized")
     circle = DrawingCircle(
         win,
