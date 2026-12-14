@@ -783,7 +783,7 @@ def main():
     win = visual.Window(
         # FIXME screen settings
         # size=ExperimentSettings.screen["resolution"],
-        # screen=ExperimentSettings.screen["screen"],
+        screen=1,
         size=[1920, 1200],
         #
         fullscr=True,
@@ -806,7 +806,7 @@ def main():
     clock = core.Clock()
     psychopy_logging.setDefaultClock(clock)
     logger.info("Clock initialized")
-    wacom = WacomPen(clock=clock)
+    wacom = WacomPen(clock=clock, exclusive=True)
     logger.info("Wacom tablet initialized")
     circle = DrawingCircle(
         win,
